@@ -46,7 +46,7 @@ def get_saved_pin():
             p = f.read().strip()
             if len(p) == 4 and p.isdigit():
                 return p
-    return "1234"
+    return "6631"
 
 def save_new_pin(new_p):
     with open(PIN_FILE, "w") as f:
