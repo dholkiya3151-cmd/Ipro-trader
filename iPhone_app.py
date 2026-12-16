@@ -197,9 +197,9 @@ with c2:
     sel_tf = st.selectbox("Timeframe:", ["15m", "5m", "30m", "1h"])
 
 idx_map = {
-    "NIFTY 50": ("^NSEI", 50, "NSE:NIFTY"),
-    "BANK NIFTY": ("^NSEBANK", 100, "NSE:BANKNIFTY"),
-    "SENSEX": ("^BSESN", 100, "BSE:SENSEX")
+    "NIFTY 50": ("^NSEI", 50, "NSE:NIFTYBEES"),
+    "BANK NIFTY": ("^NSEBANK", 100, "NSE:BANKBEES"),
+    "SENSEX": ("^BSESN", 100, "BSE:SENSEXIETF")
 }
 
 sym, step, tv_sym = idx_map[sel_index]
