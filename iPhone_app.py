@@ -115,7 +115,10 @@ def find_hz(name, spot, ot, step, oex):
 
 ist_now = datetime.now(pytz.timezone("Asia/Kolkata"))
 st.markdown(f"## 📈 iPro Trader 4/4 Option Radar ({ist_now.strftime('%H:%M:%S')})")
-st.markdown(f"🟢 **Angel One Live | {len(fno_eq_df)} F&O Stocks Radar**") if smart_api else st.error(f"🔴 {api_status}")
+if smart_api:
+    st.markdown(f"🟢 **Angel One Live | {len(fno_eq_df)} F&O Stocks Radar**")
+else:
+    st.error(f"🔴 {api_status}")
 tab1, tab2 = st.tabs(["🎯 Index 4/4 & Levels", "🚀 All F&O, 3:15 BTST & Hero-Zero"])
 
 with tab1:
