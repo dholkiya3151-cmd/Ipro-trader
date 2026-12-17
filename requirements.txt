@@ -5,3 +5,7 @@ numpy
 plotly
 pytz
 streamlit-autorefresh 
+smartapi-python 
+pyotp 
+logzero 
+websocket-client
