@@ -103,9 +103,11 @@ def calc_both_scores(d, m5=None):
         pe = (ltp < cl) + (ltp < op) + (((hi - ltp) / rng) > 0.6) + (ltp <= lo * 1.004)
     return max(int(ce), 1), max(int(pe), 1)
 
+
 def calc_score(d):
-c, p = calc_both_scores(d)
+    c, p = calc_both_scores(d)
     return (max(c, 3), "CE") if c >= p else (max(p, 3), "PE")
+    
 
 def scan_fno():
     if not smart_api or fno_eq_df.empty: return [], []
