@@ -211,4 +211,4 @@ with st.expander("Today Signal History Log (3/4 & 4/4)", expanded=False):
     for lg in st.session_state["sig_log"]: st.write("- " + lg)
     if not st.session_state["sig_log"]: st.write("No 3/4 or 4/4 signal recorded yet.")
 st.link_button("Open Location in Google Maps", "https://maps.app.goo.gl/BVdYTi55MW8zG8S77?g_st=ac")
-    return (max(c, 3), "CE") if c >= p else (max(p, 3), "PE")
+
