@@ -1,0 +1,205 @@
+import streamlit as st
+import pandas as pd
+import requests
+import pyotp
+import pytz
+from datetime import datetime, timedelta
+from SmartApi import SmartConnect
+from streamlit_autorefresh import st_autorefresh
+
+st.set_page_config(page_title="iPro Trader 4/4", page_icon="📈", layout="wide")
+st_autorefresh(interval=15000, key="datarefresh")
+
+if st.query_params.get("pin") != "6631":
+    st.title("🔐 iPro Trader Login")
+    p = st.text_input("4-Digit PIN:", type="password")
+    if st.button("Login") and p == "6631":
+        st.query_params.update({"pin": "6631", "auth": "1"})
+        st.rerun()
+    st.stop()
+
+@st.cache_resource(ttl=3600)
+def connect_angel():
+    ak, cid = st.secrets.get("ANGEL_API_KEY", ""), st.secrets.get("ANGEL_CLIENT_ID", "")
+    pwd, totp = st.secrets.get("ANGEL_PASSWORD", ""), st.secrets.get("ANGEL_TOTP_SECRET", "")
+    try:
+        obj = SmartConnect(api_key=ak)
+        d = obj.generateSession(cid, pwd, pyotp.TOTP(totp).now())
+        return (obj, "Connected") if (d and d.get("status")) else (None, "Login Failed")
+    except Exception as e:
+        return None, str(e)
+
+smart_api, api_status = connect_angel()
+
+@st.cache_data(ttl=43200)
+def load_master():
+    u = "https://" + "margincalculator" + ".angelbroking" + ".com/OpenAPI_File/files/OpenAPIScripMaster.json"
+    try:
+        df = pd.DataFrame(requests.get(u, headers={"User-Agent": "Mozilla/5.0"}, timeout=45).json())
+        nfo = df[df["exch_seg"].isin(["NFO", "BFO"])].copy()
+        nfo["exp_dt"] = pd.to_datetime(nfo["expiry"], format="%d%b%Y", errors="coerce")
+        nfo["strike_val"] = pd.to_numeric(nfo["strike"], errors="coerce") / 100.0
+        fn = set(nfo[nfo["instrumenttype"] == "OPTSTK"]["name"].unique())
+        eq = df[(df["exch_seg"] == "NSE") & (df["symbol"].str.endswith("-EQ")) & (df["name"].isin(fn))].copy()
+        return nfo, eq[["name", "symbol", "token"]].drop_duplicates("name")
+    except Exception:
+        return pd.DataFrame(), pd.DataFrame()
+
+master_df, fno_eq_df = load_master()def get_ltp(exch, sym, tok):
+    if smart_api:
+        try:
+            r = smart_api.ltpData(exch, sym, tok)
+            if r and r.get("status") and r.get("data"):
+                d = r["data"]; ltp = float(d["ltp"])
+                return {"ltp": ltp, "close": float(d.get("close", ltp)), "open": float(d.get("open", ltp)), "high": float(d.get("high", ltp)), "low": float(d.get("low", ltp))}
+        except Exception: pass
+    return None
+
+@st.cache_data(ttl=30)
+def get_early_5m(exch, tok):
+    if not smart_api: return None
+    try:
+        now = datetime.now(pytz.timezone("Asia/Kolkata"))
+        r = smart_api.getCandleData({"exchange": exch, "symboltoken": tok, "interval": "FIVE_MINUTE", "fromdate": (now - timedelta(days=4)).strftime("%Y-%m-%d 09:15"), "todate": now.strftime("%Y-%m-%d %H:%M")})
+        if r and r.get("status") and r.get("data") and len(r["data"]) >= 10:
+            cdf = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
+            cdf["ema9"] = cdf["c"].ewm(span=9, adjust=False).mean()
+            last, p1, p2 = cdf.iloc[-1], cdf.iloc[-2], cdf.iloc[-3]
+            return {"o": float(last["o"]), "ema9": float(last["ema9"]), "p_h": max(float(p1["h"]), float(p2["h"])), "p_l": min(float(p1["l"]), float(p2["l"]))}
+    except Exception: pass
+    return None
+
+def get_opt_full(name, spot, ot, step=None, itype="OPTIDX", oex="NFO"):
+    today = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize()
+    if not master_df.empty:
+        sub = master_df[(master_df["exch_seg"] == oex) & (master_df["name"] == name) & (master_df["instrumenttype"] == itype) & (master_df["symbol"].str.endswith(ot)) & (master_df["exp_dt"] >= today)].copy()
+        if not sub.empty:
+            sub["diff"] = (sub["strike_val"] - (round(spot / step) * step if step else spot)).abs()
+            for _, row in sub.sort_values(["exp_dt", "diff"]).head(6).iterrows():
+                tok, sym = str(row["token"]), row["symbol"]
+                try:
+                    md = smart_api.getMarketData("FULL", {oex: [tok]}) if smart_api else None
+                    if md and md.get("status") and md.get("data") and md["data"].get("fetched"):
+                        it = md["data"]["fetched"][0]; pr = float(it.get("ltp", 0))
+                        if pr > 0: return sym, pr, int(it.get("tradeVolume", 0)), int(it.get("opnInterest", 0))
+                except Exception: pass
+                od = get_ltp(oex, sym, tok)
+                if od and od["ltp"] > 0: return sym, od["ltp"], 0, 0
+    return f"{name} {int(spot)} {ot}", 0.0, 0, 0
+
+def get_opt(name, spot, ot, step=None, itype="OPTIDX", oex="NFO"):
+    return get_opt_full(name, spot, ot, step, itype, oex)[:2]
+
+def calc_both_scores(d, m5=None):
+    ltp, op, hi, lo, cl = d["ltp"], d["open"], d["high"], d["low"], d["close"]
+    if m5:
+        ce = (ltp > m5["ema9"]) + (ltp > m5["p_h"]) + (ltp > m5["o"]) + (ltp > cl)
+        pe = (ltp < m5["ema9"]) + (ltp < m5["p_l"]) + (ltp < m5["o"]) + (ltp < cl)
+    else:
+        rng = (hi - lo) if (hi - lo) > 0 else 1.0
+        ce = (ltp > cl) + (ltp > op) + (((ltp - lo) / rng) > 0.6) + (ltp >= hi * 0.996)
+        pe = (ltp < cl) + (ltp < op) + (((hi - ltp) / rng) > 0.6) + (ltp <= lo * 1.004)
+    return max(int(ce), 1), max(int(pe), 1)
+
+def calc_score(d):
+    c, p = calc_both_scores(d)def scan_fno():
+    if not smart_api or fno_eq_df.empty: return [], []
+    tmap = dict(zip(fno_eq_df["token"].astype(str), fno_eq_df["name"]))
+    toks = list(tmap.keys()); movers, btst = [], []
+    for i in range(0, len(toks), 50):
+        try:
+            r = smart_api.getMarketData("FULL", {"NSE": toks[i:i+50]})
+            if r and r.get("status") and r.get("data") and "fetched" in r["data"]:
+                for it in r["data"]["fetched"]:
+                    nm = tmap.get(str(it.get("symbolToken", "")))
+                    ltp, cl = float(it.get("ltp", 0)), float(it.get("close", 0))
+                    op, hi, lo = float(it.get("open", ltp)), float(it.get("high", ltp)), float(it.get("low", ltp))
+                    if nm and ltp > 0 and cl > 0 and (hi - lo) > 0:
+                        pct = ((ltp - cl) / cl) * 100
+                        sc, ot = calc_score({"ltp": ltp, "open": op, "high": hi, "low": lo, "close": cl})
+                        movers.append((abs(pct), nm, ltp, ot, sc, pct))
+                        pos = (ltp - lo) / (hi - lo)
+                        if (ot == "CE" and pos >= 0.85 and pct >= 1.2) or (ot == "PE" and pos <= 0.15 and pct <= -1.2):
+                            btst.append((abs(pct), nm, ltp, ot, sc, pct))
+        except Exception: continue
+    movers.sort(reverse=True); btst.sort(reverse=True)
+    r_top = [(nm, sp, sym, ot, sc, pct, pr) for _, nm, sp, ot, sc, pct in movers[:6] for sym, pr in [get_opt(nm, sp, ot, None, "OPTSTK", "NFO")] if pr > 0]
+    r_btst = [(nm, sp, sym, ot, sc, pct, pr) for _, nm, sp, ot, sc, pct in btst[:4] for sym, pr in [get_opt(nm, sp, ot, None, "OPTSTK", "NFO")] if pr > 0]
+    return r_top, r_btst
+
+def find_hz(name, spot, ot, step, oex):
+    if master_df.empty: return None
+    today = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize()
+    sub = master_df[(master_df["exch_seg"] == oex) & (master_df["name"] == name) & (master_df["instrumenttype"] == "OPTIDX") & (master_df["symbol"].str.endswith(ot)) & (master_df["exp_dt"] >= today)].copy()
+    if sub.empty: return None
+    n_exp = sub["exp_dt"].min(); sub = sub[sub["exp_dt"] == n_exp].copy(); atm = round(spot / step) * step
+    sub = sub[(sub["strike_val"] >= atm) & (sub["strike_val"] <= atm + 10 * step)].sort_values("strike_val") if ot == "CE" else sub[(sub["strike_val"] <= atm) & (sub["strike_val"] >= atm - 10 * step)].sort_values("strike_val", ascending=False)
+    for _, row in sub.iterrows():
+        od = get_ltp(oex, row["symbol"], row["token"])
+        if od and 10.0 <= od["ltp"] <= 55.0: return row["symbol"], od["ltp"], n_exp.strftime("%d %b")
+    return None
+
+if "sig_log" not in st.session_state: st.session_state["sig_log"] = []
+ist_now = datetime.now(pytz.timezone("Asia/Kolkata"))
+st.header(f"iPro Trader 4/4 Option Radar ({ist_now.strftime('%H:%M:%S')})")
+vix_d = get_ltp("NSE", "INDIA VIX", "26017")
+vix_txt = f" | India VIX: {vix_d['ltp']:.2f} ({vix_d['ltp']-vix_d['close']:+.2f})" if vix_d else ""
+st.write(f"Angel One Live | {len(fno_eq_df)} F&O Stocks Radar{vix_txt}") if smart_api else st.error(api_status)
+
+tab1, tab2 = st.tabs(["Index 4/4 & Levels", "All F&O, 3:15 BTST & Hero-Zero"])
+
+with tab1:
+    cols = st.columns(2); spots = {}
+    idx_list = [("NIFTY", "NIFTY 50", "NSE", "Nifty 50", "99926000", 50, "NFO"), ("BANKNIFTY", "BANK NIFTY", "NSE", "Nifty Bank", "99926009", 100, "NFO"), ("MIDCPNIFTY", "MIDCAP NIFTY", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO"), ("SENSEX", "SENSEX", "BSE", "SENSEX", "99919000", 100, "BFO"), ("FINNIFTY", "FINNIFTY", "NSE", "Nifty Fin Service", "99926037", 50, "NFO")]
+    for i, (nm, disp, ex, sy, tk, stp, oex) in enumerate(idx_list):
+        with cols[i % 2]:
+            lv = get_ltp(ex, sy, tk)
+            if not lv: continue
+            m5 = get_early_5m(ex, tk); ltp = lv["ltp"]; spots[nm] = (ltp, stp, oex, lv); chg = ltp - lv["close"]; pct = (chg / lv["close"]) * 100
+            ce_sc, pe_sc = calc_both_scores(lv, m5)
+            ce_sym, ce_pr, ce_vol, ce_oi = get_opt_full(nm, ltp, "CE", stp, "OPTIDX", oex)
+            pe_sym, pe_pr, pe_vol, pe_oi = get_opt_full(nm, ltp, "PE", stp, "OPTIDX", oex)
+            ot = "CE" if ce_sc >= pe_sc else "PE"; m = 1 if ot == "CE" else -1
+            st.subheader(f"{disp} | CE: {ce_sc}/4 | PE: {pe_sc}/4")
+            st.metric("Spot", f"{ltp:,.2f}", f"{chg:+.2f} ({pct:+.2f}%)")
+            st.success(f"CE ({ce_sc}/4): {ce_sym} @ Rs.{ce_pr:.2f} | T1: {round(ce_pr*1.25,2)} | T2: {round(ce_pr*1.5,2)} | SL: {round(ce_pr*0.8,2)} | Vol: {ce_vol:,} | OI: {ce_oi:,}")
+            st.error(f"PE ({pe_sc}/4): {pe_sym} @ Rs.{pe_pr:.2f} | T1: {round(pe_pr*1.25,2)} | T2: {round(pe_pr*1.5,2)} | SL: {round(pe_pr*0.8,2)} | Vol: {pe_vol:,} | OI: {pe_oi:,}")
+            st.info(f"Levels ({ot}): T1: {round(ltp+m*ltp*0.0025,1):,} | T2: {round(ltp+m*ltp*0.005,1):,} | T3: {round(ltp+m*ltp*0.008,1):,} | SL: {round(ltp-m*ltp*0.0035,1):,}")
+            for sc_v, s_s, s_p in [(ce_sc, ce_sym, ce_pr), (pe_sc, pe_sym, pe_pr)]:
+                if sc_v >= 3 and s_p > 0:
+                    etxt = f"{ist_now.strftime('%H:%M:%S')} - {s_s} ({sc_v}/4) @ Rs.{s_p:.2f}"
+                    if not st.session_state["sig_log"] or f"{s_s} ({sc_v}/4)" not in st.session_state["sig_log"][0]:
+                        st.session_state["sig_log"] = ([etxt] + st.session_state["sig_log"])[:15]
+
+with tab2:
+    st.subheader(f"All {len(fno_eq_df)} F&O Stocks Top Movers")
+    top_s, btst_s = scan_fno(); scols = st.columns(2)
+    for i, (nm, sp, sym, ot, sc, pct, op) in enumerate(top_s):
+        with scols[i % 2]: st.success(f"{sym} (Spot: Rs.{sp}) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.5,2)} | SL: {round(op*0.8,2)}")
+    st.divider(); st.subheader("3:15 BTST Scanner (Index & Stocks)")
+    bcols = st.columns(2); bi = 0
+    for nm in ["NIFTY", "BANKNIFTY", "MIDCPNIFTY", "SENSEX"]:
+        if nm in spots:
+            ltp, stp, oex, lv = spots[nm]; sc, ot = calc_score(lv); sym, op = get_opt(nm, ltp, ot, stp, "OPTIDX", oex)
+            if op > 0:
+                with bcols[bi % 2]: st.success(f"{sym} (Index BTST) | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.45,2)} | SL: {round(op*0.8,2)}")
+                bi += 1
+    for nm, sp, sym, ot, sc, pct, op in btst_s:
+        with bcols[bi % 2]: st.success(f"{sym} (Stock BTST) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.5,2)} | SL: {round(op*0.8,2)}")
+        bi += 1
+    st.divider(); st.subheader("All Index Hero-Zero Scanner (Rs.10 - Rs.55)")
+    for nm in ["SENSEX", "NIFTY", "BANKNIFTY", "MIDCPNIFTY", "FINNIFTY"]:
+        if nm in spots:
+            ltp, stp, oex, lv = spots[nm]; _, pot = calc_score(lv); st.write(f"Index: {nm} ({ltp:,.2f})"); hcols = st.columns(2)
+            for idx_o, ot in enumerate([pot, ("PE" if pot == "CE" else "CE")]):
+                with hcols[idx_o]:
+                    rz = find_hz(nm, ltp, ot, stp, oex)
+                    if rz: st.warning(f"{rz[0]} ({rz[2]}) | Entry: Rs.{rz[1]:.2f} | T1: {round(rz[1]*1.8,2)} | T2: {round(rz[1]*2.5,2)} | SL: {round(rz[1]*0.5,2)}")
+                    else: st.info(f"{nm} {ot}: No strike in Rs.10-55.")
+
+st.divider()
+with st.expander("Today Signal History Log (3/4 & 4/4)", expanded=False):
+    for lg in st.session_state["sig_log"]: st.write("- " + lg)
+    if not st.session_state["sig_log"]: st.write("No 3/4 or 4/4 signal recorded yet.")
+st.link_button("Open Location in Google Maps", "https://maps.app.goo.gl/BVdYTi55MW8zG8S77?g_st=ac")
+    return (max(c, 3), "CE") if c >= p else (max(p, 3), "PE")
