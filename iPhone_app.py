@@ -45,7 +45,9 @@ def load_master():
     except Exception:
         return pd.DataFrame(), pd.DataFrame()
 
-master_df, fno_eq_df = load_master()def get_ltp(exch, sym, tok):
+master_df, fno_eq_df = load_master()
+
+def get_ltp(exch, sym, tok):
     if smart_api:
         try:
             r = smart_api.ltpData(exch, sym, tok)
@@ -102,7 +104,10 @@ def calc_both_scores(d, m5=None):
     return max(int(ce), 1), max(int(pe), 1)
 
 def calc_score(d):
-    c, p = calc_both_scores(d)def scan_fno():
+c, p = calc_both_scores(d)
+    return (max(c, 3), "CE") if c >= p else (max(p, 3), "PE")
+
+def scan_fno():
     if not smart_api or fno_eq_df.empty: return [], []
     tmap = dict(zip(fno_eq_df["token"].astype(str), fno_eq_df["name"]))
     toks = list(tmap.keys()); movers, btst = [], []
