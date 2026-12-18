@@ -109,6 +109,8 @@ def calc_score(d):
     return (max(c, 3), "CE") if c >= p else (max(p, 3), "PE")
     
 
+    
+
 def scan_fno():
     if not smart_api or fno_eq_df.empty: return [], []
     tmap = dict(zip(fno_eq_df["token"].astype(str), fno_eq_df["name"]))
