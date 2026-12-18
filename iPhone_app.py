@@ -58,17 +58,32 @@ def get_ltp(exch, sym, tok):
     return None
 
 @st.cache_data(ttl=30)
-def get_early_5m(exch, tok):
-    if not smart_api: return None
+def get_tf_data(exch, tok, tf_code="FIVE_MINUTE"):
+    if not smart_api:
+        return None
     try:
         now = datetime.now(pytz.timezone("Asia/Kolkata"))
-        r = smart_api.getCandleData({"exchange": exch, "symboltoken": tok, "interval": "FIVE_MINUTE", "fromdate": (now - timedelta(days=4)).strftime("%Y-%m-%d 09:15"), "todate": now.strftime("%Y-%m-%d %H:%M")})
+        frm = (now - timedelta(days=6)).strftime("%Y-%m-%d 09:15")
+        to = now.strftime("%Y-%m-%d %H:%M")
+        r = smart_api.getCandleData({
+            "exchange": exch,
+            "symboltoken": tok,
+            "interval": tf_code,
+            "fromdate": frm,
+            "todate": to,
+        })
         if r and r.get("status") and r.get("data") and len(r["data"]) >= 10:
             cdf = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
             cdf["ema9"] = cdf["c"].ewm(span=9, adjust=False).mean()
             last, p1, p2 = cdf.iloc[-1], cdf.iloc[-2], cdf.iloc[-3]
-            return {"o": float(last["o"]), "ema9": float(last["ema9"]), "p_h": max(float(p1["h"]), float(p2["h"])), "p_l": min(float(p1["l"]), float(p2["l"]))}
-    except Exception: pass
+            return {
+                "o": float(last["o"]),
+                "ema9": float(last["ema9"]),
+                "p_h": max(float(p1["h"]), float(p2["h"])),
+                "p_l": min(float(p1["l"]), float(p2["l"])),
+            }
+    except Exception:
+        pass
     return None
 
 def get_opt_full(name, spot, ot, step=None, itype="OPTIDX", oex="NFO"):
@@ -189,6 +204,9 @@ def get_fno_snapshot():
     return res
 
 with tab1:
+    tf_choice = st.radio("Timeframe:", ["5 Min", "15 Min", "30 Min"], horizontal=True, label_visibility="collapsed")
+    tf_map = {"5 Min": "FIVE_MINUTE", "15 Min": "FIFTEEN_MINUTE", "30 Min": "THIRTY_MINUTE"}
+    sel_tf = tf_map[tf_choice]
     spots = {}
     idx_list = [
         ("NIFTY", "NIFTY", "NSE", "Nifty 50", "99926000", 50, "NFO"),
@@ -208,18 +226,23 @@ with tab1:
                 if not lv:
                     st.write(f"{disp}: Loading...")
                     continue
-                m5 = get_early_5m(ex, tk)
+                mtf = get_tf_data(ex, tk, sel_tf)
+                d15 = get_tf_data(ex, tk, "FIFTEEN_MINUTE")
+                d30 = get_tf_data(ex, tk, "THIRTY_MINUTE")
                 ltp = lv["ltp"]
                 spots[nm] = (ltp, stp, oex, lv)
                 chg = ltp - lv["close"]
                 pct = (chg / lv["close"]) * 100
-                ce_sc, pe_sc = calc_both_scores(lv, m5)
+                ce_sc, pe_sc = calc_both_scores(lv, mtf)
                 ce_sym, ce_pr, ce_vol, ce_oi = get_opt_full(nm, ltp, "CE", stp, "OPTIDX", oex)
                 pe_sym, pe_pr, pe_vol, pe_oi = get_opt_full(nm, ltp, "PE", stp, "OPTIDX", oex)
                 ot = "CE" if ce_sc >= pe_sc else "PE"
                 m = 1 if ot == "CE" else -1
                 atm_k = int(round(ltp / stp) * stp)
+                t15 = ("🟢BULL" if ltp > d15["ema9"] else "🔴BEAR") if d15 else "-"
+                t30 = ("🟢BULL" if ltp > d30["ema9"] else "🔴BEAR") if d30 else "-"
                 st.subheader(f"{disp} {ltp:,.1f} ({pct:+.2f}%)")
+                st.caption(f"15m: {t15} | 30m: {t30}")
                 c1, c2 = st.columns(2)
                 with c1:
                     st.success(f"**CE {ce_sc}/4** | {atm_k}CE\n\n**@ {ce_pr:.1f}** | SL {round(ce_pr*0.8)}\n\nT: {round(ce_pr*1.25)} / {round(ce_pr*1.5)}")
