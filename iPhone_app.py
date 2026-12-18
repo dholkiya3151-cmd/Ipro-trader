@@ -255,6 +255,9 @@ with tab1:
                     st.write(f"{ot} T1:{l1:,} T2:{l2:,} SL:{lsl:,}")
                     st.write(f"CE V:{ce_vol:,} OI:{ce_oi:,}")
                     st.write(f"PE V:{pe_vol:,} OI:{pe_oi:,}")
+                    diff_oi = (pe_oi - ce_oi) / 100000
+                    st.info(f"PE OI +{diff_oi:.1f}L (Support)" if diff_oi > 0 else f"CE OI +{abs(diff_oi):.1f}L (Resistance)")
+
                 for sc_v, s_s, s_p in [(ce_sc, ce_sym, ce_pr), (pe_sc, pe_sym, pe_pr)]:
                     if sc_v >= 3 and s_p > 0:
                         etxt = f"{ist_now.strftime('%H:%M:%S')} - {s_s} ({sc_v}/4) @ Rs.{s_p:.2f}"
