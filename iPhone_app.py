@@ -157,14 +157,45 @@ st.write(f"Angel One Live | {len(fno_eq_df)} F&O Stocks Radar{vix_txt}") if smar
 
 tab1, tab2 = st.tabs(["Index 4/4 & Levels", "All F&O, 3:15 BTST & Hero-Zero"])
 
+st.markdown("""
+<style>
+.block-container {padding-top: 1rem !important; padding-bottom: 1rem !important; padding-left: 1rem !important; padding-right: 1rem !important;}
+h2 {font-size: 1.2rem !important; margin-bottom: 0.2rem !important;}
+h3 {font-size: 0.95rem !important; margin-top: 0 !important; margin-bottom: 0.2rem !important;}
+div[data-testid="stAlert"] {padding: 0.35rem 0.5rem !important; font-size: 0.78rem !important; line-height: 1.25 !important;}
+div[data-testid="stExpander"] summary {padding: 0.25rem 0.5rem !important; font-size: 0.75rem !important;}
+</style>
+""", unsafe_allow_html=True)
+
+@st.cache_data(ttl=60)
+def get_fno_snapshot():
+    if not smart_api or fno_eq_df.empty:
+        return []
+    tmap = dict(zip(fno_eq_df["token"].astype(str), fno_eq_df["name"]))
+    toks = list(tmap.keys())
+    res = []
+    for k in range(0, len(toks), 50):
+        try:
+            r = smart_api.getMarketData("FULL", {"NSE": toks[k : k + 50]})
+            if r and r.get("status") and r.get("data") and "fetched" in r["data"]:
+                for it in r["data"]["fetched"]:
+                    nm = tmap.get(str(it.get("symbolToken", "")))
+                    ltp, cl = float(it.get("ltp", 0)), float(it.get("close", 0))
+                    op, hi, lo = float(it.get("open", ltp)), float(it.get("high", ltp)), float(it.get("low", ltp))
+                    if nm and ltp > 0 and cl > 0 and (hi - lo) > 0:
+                        res.append((nm, ltp, cl, op, hi, lo))
+        except Exception:
+            continue
+    return res
+
 with tab1:
     spots = {}
     idx_list = [
-        ("NIFTY", "NIFTY 50", "NSE", "Nifty 50", "99926000", 50, "NFO"),
+        ("NIFTY", "NIFTY", "NSE", "Nifty 50", "99926000", 50, "NFO"),
         ("SENSEX", "SENSEX", "BSE", "SENSEX", "99919000", 100, "BFO"),
-        ("BANKNIFTY", "BANK NIFTY", "NSE", "Nifty Bank", "99926009", 100, "NFO"),
+        ("BANKNIFTY", "BANKNIFTY", "NSE", "Nifty Bank", "99926009", 100, "NFO"),
         ("FINNIFTY", "FINNIFTY", "NSE", "Nifty Fin Service", "99926037", 50, "NFO"),
-        ("MIDCPNIFTY", "MIDCAP NIFTY", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO"),
+        ("MIDCPNIFTY", "MIDCAP", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO"),
     ]
     row1 = st.columns(3)
     row2 = st.columns(3)
@@ -187,65 +218,65 @@ with tab1:
                 pe_sym, pe_pr, pe_vol, pe_oi = get_opt_full(nm, ltp, "PE", stp, "OPTIDX", oex)
                 ot = "CE" if ce_sc >= pe_sc else "PE"
                 m = 1 if ot == "CE" else -1
-                st.subheader(f"{disp} — {ltp:,.2f} ({pct:+.2f}%)")
+                atm_k = int(round(ltp / stp) * stp)
+                st.subheader(f"{disp} {ltp:,.1f} ({pct:+.2f}%)")
                 c1, c2 = st.columns(2)
                 with c1:
-                    st.success(f"CE ({ce_sc}/4)\n\n{ce_sym}\n\nEntry: Rs.{ce_pr:.2f}\n\nT1/T2: {round(ce_pr*1.25,1)} / {round(ce_pr*1.5,1)}\n\nSL: {round(ce_pr*0.8,1)}")
+                    st.success(f"**CE {ce_sc}/4** | {atm_k}CE\n\n**@ {ce_pr:.1f}** | SL {round(ce_pr*0.8)}\n\nT: {round(ce_pr*1.25)} / {round(ce_pr*1.5)}")
                 with c2:
-                    st.error(f"PE ({pe_sc}/4)\n\n{pe_sym}\n\nEntry: Rs.{pe_pr:.2f}\n\nT1/T2: {round(pe_pr*1.25,1)} / {round(pe_pr*1.5,1)}\n\nSL: {round(pe_pr*0.8,1)}")
-                with st.expander("Levels & Volume/OI"):
+                    st.error(f"**PE {pe_sc}/4** | {atm_k}PE\n\n**@ {pe_pr:.1f}** | SL {round(pe_pr*0.8)}\n\nT: {round(pe_pr*1.25)} / {round(pe_pr*1.5)}")
+                with st.expander("Levels & Vol/OI"):
                     l1 = round(ltp + m * ltp * 0.0025, 1)
                     l2 = round(ltp + m * ltp * 0.005, 1)
                     lsl = round(ltp - m * ltp * 0.0035, 1)
-                    st.write(f"Levels ({ot}): T1 {l1:,} | T2 {l2:,} | SL {lsl:,}")
-                    st.write(f"CE Vol: {ce_vol:,} | OI: {ce_oi:,}")
-                    st.write(f"PE Vol: {pe_vol:,} | OI: {pe_oi:,}")
+                    st.write(f"{ot} T1:{l1:,} T2:{l2:,} SL:{lsl:,}")
+                    st.write(f"CE V:{ce_vol:,} OI:{ce_oi:,}")
+                    st.write(f"PE V:{pe_vol:,} OI:{pe_oi:,}")
                 for sc_v, s_s, s_p in [(ce_sc, ce_sym, ce_pr), (pe_sc, pe_sym, pe_pr)]:
                     if sc_v >= 3 and s_p > 0:
                         etxt = f"{ist_now.strftime('%H:%M:%S')} - {s_s} ({sc_v}/4) @ Rs.{s_p:.2f}"
                         if not st.session_state["sig_log"] or f"{s_s} ({sc_v}/4)" not in st.session_state["sig_log"][0]:
                             st.session_state["sig_log"] = ([etxt] + st.session_state["sig_log"])[:15]
 
+    fno_snap = get_fno_snapshot()
     with row2[2]:
         with st.container(border=True):
-            st.subheader("Early Breakout Stocks")
+            st.subheader("Early Breakout")
             early_hits = []
-            if smart_api and not fno_eq_df.empty:
-                tmap = dict(zip(fno_eq_df["token"].astype(str), fno_eq_df["name"]))
-                toks = list(tmap.keys())
-                for k in range(0, min(len(toks), 150), 50):
-                    try:
-                        r = smart_api.getMarketData("FULL", {"NSE": toks[k : k + 50]})
-                        if r and r.get("status") and r.get("data") and "fetched" in r["data"]:
-                            for it in r["data"]["fetched"]:
-                                nm = tmap.get(str(it.get("symbolToken", "")))
-                                ltp, cl = float(it.get("ltp", 0)), float(it.get("close", 0))
-                                hi, lo = float(it.get("high", ltp)), float(it.get("low", ltp))
-                                if nm and ltp > 0 and cl > 0 and (hi - lo) > 0:
-                                    pct = ((ltp - cl) / cl) * 100
-                                    pos = (ltp - lo) / (hi - lo)
-                                    if 0.6 <= pct <= 2.2 and pos >= 0.85:
-                                        early_hits.append((pos, nm, ltp, "CE", pct))
-                                    elif -2.2 <= pct <= -0.6 and pos <= 0.15:
-                                        early_hits.append((1 - pos, nm, ltp, "PE", pct))
-                    except Exception:
-                        continue
+            for nm, ltp, cl, op, hi, lo in fno_snap:
+                pct = ((ltp - cl) / cl) * 100
+                pos = (ltp - lo) / (hi - lo)
+                if 0.6 <= pct <= 2.2 and pos >= 0.85:
+                    early_hits.append((pos, nm, ltp, "CE", pct))
+                elif -2.2 <= pct <= -0.6 and pos <= 0.15:
+                    early_hits.append((1 - pos, nm, ltp, "PE", pct))
             early_hits.sort(reverse=True)
             if early_hits:
                 for _, nm, sp, ot, pct in early_hits[:3]:
                     sym, pr = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
                     if pr > 0:
-                        st.info(f"{sym} ({ot}) | Spot: {pct:+.2f}% | Entry: Rs.{pr:.2f} | T1: {round(pr*1.25,1)}")
+                        st.info(f"**{nm} {ot}** ({pct:+.1f}%) | **@ {pr:.1f}** | T1: {round(pr*1.25,1)}")
             else:
-                st.write("Scanning early breakout (0.6% - 2.2%)...")
+                st.write("Scanning (0.6% - 2.2%)...")
 
 with tab2:
     st.subheader(f"All {len(fno_eq_df)} F&O Stocks Top Movers")
-    top_s, btst_s = scan_fno()
+    movers, btst = [], []
+    for nm, ltp, cl, op, hi, lo in fno_snap:
+        pct = ((ltp - cl) / cl) * 100
+        sc, ot = calc_score({"ltp": ltp, "open": op, "high": hi, "low": lo, "close": cl})
+        movers.append((abs(pct), nm, ltp, ot, sc, pct))
+        pos = (ltp - lo) / (hi - lo)
+        if (ot == "CE" and pos >= 0.85 and pct >= 1.2) or (ot == "PE" and pos <= 0.15 and pct <= -1.2):
+            btst.append((abs(pct), nm, ltp, ot, sc, pct))
+    movers.sort(reverse=True)
+    btst.sort(reverse=True)
     scols = st.columns(2)
-    for i, (nm, sp, sym, ot, sc, pct, op) in enumerate(top_s):
-        with scols[i % 2]:
-            st.success(f"{sym} (Spot: Rs.{sp}) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.5,2)} | SL: {round(op*0.8,2)}")
+    for i, (_, nm, sp, ot, sc, pct) in enumerate(movers[:6]):
+        sym, op = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
+        if op > 0:
+            with scols[i % 2]:
+                st.success(f"{sym} (Spot: Rs.{sp}) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.5,2)} | SL: {round(op*0.8,2)}")
     st.divider()
     st.subheader("3:15 BTST Scanner (Index & Stocks)")
     bcols = st.columns(2)
@@ -259,10 +290,12 @@ with tab2:
                 with bcols[bi % 2]:
                     st.success(f"{sym} (Index BTST) | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.45,2)} | SL: {round(op*0.8,2)}")
                 bi += 1
-    for nm, sp, sym, ot, sc, pct, op in btst_s:
-        with bcols[bi % 2]:
-            st.success(f"{sym} (Stock BTST) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.5,2)} | SL: {round(op*0.8,2)}")
-        bi += 1
+    for _, nm, sp, ot, sc, pct in btst[:4]:
+        sym, op = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
+        if op > 0:
+            with bcols[bi % 2]:
+                st.success(f"{sym} (Stock BTST) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f} | T1: {round(op*1.25,2)} | T2: {round(op*1.5,2)} | SL: {round(op*0.8,2)}")
+            bi += 1
     st.divider()
     st.subheader("All Index Hero-Zero Scanner (Rs.10 - Rs.55)")
     for nm in ["NIFTY", "SENSEX", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"]:
@@ -286,4 +319,5 @@ with st.expander("Today Signal History Log (3/4 & 4/4)", expanded=False):
             st.write("- " + lg)
     else:
         st.write("No 3/4 or 4/4 signal recorded yet.")
+
 st.link_button("Open Location in Google Maps", "https://goo.gl")
