@@ -284,8 +284,93 @@ with tab1:
                         st.info(f"**{nm} {ot}** ({pct:+.1f}%) | **@ {pr:.1f}** | T1: {round(pr*1.25,1)}")
             else:
                 st.write("Scanning (0.6% - 2.2%)...")
+                st.divider()
+st.subheader("Expiry Hero-Zero (2:45 PM+)")
+if ist_now.hour > 14 or (ist_now.hour == 14 and ist_now.minute >= 45):
+    hz_found = False
+    for nm, disp, ex, sy, tk, stp, oex in [
+        ("NIFTY", "NIFTY", "NSE", "Nifty 50", "99926000", 50, "NFO"),
+        ("BANKNIFTY", "BANKNIFTY", "NSE", "Nifty Bank", "99926009", 100, "NFO"),
+        ("FINNIFTY", "FINNIFTY", "NSE", "Nifty Fin Service", "99926037", 50, "NFO"),
+        ("MIDCPNIFTY", "MIDCAP", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO"),
+        ("SENSEX", "SENSEX", "BSE", "SENSEX", "99919000", 100, "BFO")
+    ]:
+        if nm in spots:
+            ltp, stp_v, oex_v, lv = spots[nm]
+            sc, ot = calc_score(lv)
+            rz = find_hz(nm, ltp, ot, stp_v, oex_v)
+            if rz and str(rz[2].date()) == str(ist_now.date()):
+                hz_found = True
+                if sc >= 3:
+                    st.success(f"{disp} Expiry Hero-Zero: {rz[0]} | Buy @ Rs.{rz[1]:.1f} | Target: Rs.{rz[1]*2:.1f} - Rs.{rz[1]*3:.1f} | SL: Rs.{rz[1]*0.5:.1f}")
+                else:
+                    st.warning(f"{disp} Expiry Today ({rz[0]} @ Rs.{rz[1]:.1f}) - Score {sc}/4 (Wait for 3/4)")
+    if not hz_found:
+        st.info("Aaje koi pan Index ni Expiry nathi athva Rs.10-55 no option nathi.")
+else:
+    st.info("Expiry Hero-Zero Signal bapore 2:45 PM pachi j active thase.")
 
 with tab2:
+    st.subheader("Top 6 Moment F&O Stocks (Live 4/4 & OI)")
+    _, _ = [], []
+    m_list = []
+    if smart_api and not fno_eq_df.empty:
+        tmap_m = dict(zip(fno_eq_df["token"].astype(str), fno_eq_df["name"]))
+        toks_m = list(tmap_m.keys())
+        for idx_m in range(0, len(toks_m), 50):
+            try:
+                rm = smart_api.getMarketData("FULL", {"NSE": toks_m[idx_m:idx_m+50]})
+                if rm and rm.get("status") and rm.get("data"):
+                    for it in rm["data"]["fetched"]:
+                        nm_m = tmap_m.get(str(it.get("symbolToken")))
+                        ltp_m, cl_m = float(it.get("ltp", 0)), float(it.get("close", 0))
+                        op_m, hi_m, lo_m = float(it.get("open", ltp_m)), float(it.get("high", ltp_m)), float(it.get("low", ltp_m))
+                        if nm_m and ltp_m > 0 and cl_m > 0:
+                            pct_m = ((ltp_m - cl_m) / cl_m) * 100
+                            m_list.append((abs(pct_m), nm_m, str(it.get("symbolToken")), ltp_m, cl_m, op_m, hi_m, lo_m, pct_m))
+            except Exception:
+                continue
+    m_list.sort(reverse=True)
+    r_s1 = st.columns(3)
+    r_s2 = st.columns(3)
+    s_boxes = [r_s1[0], r_s1[1], r_s1[2], r_s2[0], r_s2[1], r_s2[2]]
+    for idx_s, (_, nm_s, tk_s, ltp_s, cl_s, op_s, hi_s, lo_s, pct_s) in enumerate(m_list[:6]):
+        with s_boxes[idx_s]:
+            with st.container(border=True):
+                d15_s = get_tf_data("NSE", tk_s, "FIFTEEN_MINUTE")
+                d30_s = get_tf_data("NSE", tk_s, "THIRTY_MINUTE")
+                lv_s = {"ltp": ltp_s, "close": cl_s, "open": op_s, "high": hi_s, "low": lo_s}
+                ce_s, pe_s = calc_both_scores(lv_s)
+                sub_s = master_df[(master_df["exch_seg"] == "NFO") & (master_df["name"] == nm_s) & (master_df["instrumenttype"] == "OPTSTK")]
+                stp_s = 10
+                if not sub_s.empty:
+                    u_st = sorted(sub_s["strike_val"].unique())
+                    if len(u_st) > 1:
+                        stp_s = u_st[1] - u_st[0]
+                ce_sym_s, ce_pr_s, ce_vol_s, ce_oi_s = get_opt(nm_s, ltp_s, "CE", stp_s, "NFO")
+                pe_sym_s, pe_pr_s, pe_vol_s, pe_oi_s = get_opt(nm_s, ltp_s, "PE", stp_s, "NFO")
+                ot_s = "CE" if ce_s >= pe_s else "PE"
+                m_s = 1 if ot_s == "CE" else -1
+                t15_s = ("🟢BULL" if ltp_s > d15_s["ema9"] else "🔴BEAR") if d15_s else "⏳"
+                t30_s = ("🟢BULL" if ltp_s > d30_s["ema9"] else "🔴BEAR") if d30_s else "⏳"
+                st.subheader(f"{nm_s} {ltp_s:,.1f} ({pct_s:+.2f}%)")
+                st.caption(f"15m: {t15_s} | 30m: {t30_s}")
+                sc1, sc2 = st.columns(2)
+                with sc1:
+                    st.success(f"**CE {ce_s}/4**")
+                with sc2:
+                    st.error(f"**PE {pe_s}/4**")
+                with st.expander("Levels & Vol/OI"):
+                    st.write(f"{ot_s} T1:{round(ltp_s + m_s*ltp_s*0.01, 1)} T2:{round(ltp_s + m_s*ltp_s*0.02, 1)} SL:{round(ltp_s - m_s*ltp_s*0.01, 1)}")
+                    st.write(f"CE V:{ce_vol_s:,} OI:{ce_oi_s:,}")
+                    st.write(f"PE V:{pe_vol_s:,} OI:{pe_oi_s:,}")
+                    diff_s = (pe_oi_s - ce_oi_s) / 100000
+                    st.info(f"PE OI +{diff_s:.1f}L (Support)" if diff_s > 0 else f"CE OI +{abs(diff_s):.1f}L (Resistance)")
+    st.divider()
+    if ist_now.hour < 15:
+        st.warning("Note: Sacha BTST Signal bapore 3:00 PM pachi j ganava (Atyare Live Trend batave che).")
+
+    
     st.subheader(f"All {len(fno_eq_df)} F&O Stocks Top Movers")
     movers, btst = [], []
     for nm, ltp, cl, op, hi, lo in fno_snap:
