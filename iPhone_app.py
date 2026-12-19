@@ -230,7 +230,20 @@ def get_live_news_radar():
         except Exception:
             pass
     return headlines[:5], b_sc, s_sc
-
+def get_reversal_msg(d, m5, ce_oi, pe_oi):
+    ltp, hi, lo = d["ltp"], d["high"], d["low"]
+    rng = (hi - lo) if (hi - lo) > 0 else 1.0
+    pos = (ltp - lo) / rng
+    ema = m5["ema9"] if m5 else ltp
+    if pos <= 0.25 and ltp > ema and pe_oi >= ce_oi:
+        return "🟢 U-ટર્ન તેજી! મંદી પૂરી, હવે CE બાજુ રિવર્સલની શક્યતા", "GREEN"
+    elif pos >= 0.75 and ltp < ema and ce_oi >= pe_oi:
+        return "🔴 U-ટર્ન મંદી! તેજી અટકી, હવે PE બાજુ પાછું પડી શકે", "RED"
+    elif pos <= 0.20 and ltp <= ema:
+        return "🟡 મંદી અટકવાની તૈયારી — બજાર અહીં ઊભું (Sideways) રહી શકે", "YELLOW"
+    elif pos >= 0.80 and ltp >= ema:
+        return "🟡 તેજી ટોચ પર — બજાર અહીં ઊભું (Sideways) રહી શકે", "YELLOW"
+    return "🔵 સામાન્ય ચાલ — ટ્રેન્ડ અને OI મુજબ આગળ વધો", "BLUE"
 if "sig_log" not in st.session_state:
     st.session_state["sig_log"] = []
 
@@ -348,7 +361,13 @@ with tab1:
                     st.write(f"CE V:{ce_vol:,} | CE OI:{ce_oi:,}")
                     st.write(f"PE V:{pe_vol:,} | PE OI:{pe_oi:,}")
                     st.info(oi_guj_txt)
-
+                    rev_txt, rev_col = get_reversal_msg(lv, mtf, ce_oi, pe_oi)
+                    if rev_col == "GREEN":
+                        st.success(rev_txt)
+                    elif rev_col == "RED":
+                        st.error(rev_txt)
+                    else:
+                        st.warning(rev_txt)
                 for sc_v, s_s, s_p, s_ot in [(ce_sc, ce_sym, ce_pr, "CE"), (pe_sc, pe_sym, pe_pr, "PE")]:
                     if sc_v >= 4 and s_p > 0:
                         auto_watchlist.append((sc_v, "INDEX", s_s, s_ot, s_p, oi_guj_txt))
