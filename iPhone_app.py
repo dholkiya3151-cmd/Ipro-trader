@@ -153,8 +153,8 @@ def get_opt(name, spot, ot, step=None, itype="OPTIDX", oex="NFO"):
 def calc_both_scores_5(d, m5=None, ce_oi=0, pe_oi=0, ce_vol=0, pe_vol=0):
     ltp, op, hi, lo, cl = d["ltp"], d["open"], d["high"], d["low"], d["close"]
     if m5:
-        ce = (ltp > m5["ema9"]) + (ltp > m5["ema21"]) + (ltp > op)
-        pe = (ltp < m5["ema9"]) + (ltp < m5["ema21"]) + (ltp < op)
+        ce = (ltp > m5.get("ema9", op)) + (ltp > m5.get("ema21", m5.get("ema20", op))) + (ltp > op)
+        pe = (ltp < m5.get("ema9", op)) + (ltp < m5.get("ema21", m5.get("ema20", op))) + (ltp < op)
     else:
         ce = (ltp > cl) + (ltp > op)
         pe = (ltp < cl) + (ltp < op)
