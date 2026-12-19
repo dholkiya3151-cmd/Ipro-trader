@@ -9,7 +9,7 @@ from SmartApi import SmartConnect
 from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="iPro Trader 5/5", page_icon="📈", layout="wide")
-st_autorefresh(interval=15000, key="datarefresh")
+st_autorefresh(interval=25000, key="datarefresh")
 
 if st.query_params.get("pin") != "6631":
     st.title("🔐 iPro Trader Login")
