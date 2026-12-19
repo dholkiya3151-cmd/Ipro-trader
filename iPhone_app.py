@@ -373,7 +373,7 @@ with tab1:
                 for _, nm, sp, ot, pct in early_hits[:3]:
                     sym, pr = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
                     if pr > 0:
-                        st.info(f"**{nm} {ot}** ({pct:+.1f}%) | **@ {pr:.1f}** | T1:{round(pr*1.2,1)} T2:{round(pr*1.4,1)}")
+                        st.info(f"**{nm} {ot}** ({pct:+.1f}%) | **@ {pr:.1f}** | T1:{round(pr*1.2,1)} T2:{round(pr*1.4,1)}")| **{calc_score({'ltp': sp, 'open': sp, 'high': sp, 'low': sp, 'close': sp/(1+pct/100)})[0]}/5**")
             else:
                 st.write("Scanning (0.6% - 2.2%)...")
 
