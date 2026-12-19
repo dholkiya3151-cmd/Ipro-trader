@@ -377,7 +377,7 @@ with tab1:
             else:
                 st.write("Scanning (0.6% - 2.2%)...")
 
-  st.divider()
+   st.divider()
     st.subheader("Expiry Hero-Zero (2:45 PM+)")
     if ist_now.hour > 14 or (ist_now.hour == 14 and ist_now.minute >= 45):
         hz_found = False
