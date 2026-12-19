@@ -217,6 +217,7 @@ def find_hz(name, spot, ot, step, oex):
     return None
 
 if "sig_log" not in st.session_state:
+    st.session_state["sig_log"] = []
 # --- 5/5 OI સ્કોર અને Auto Watchlist માટેના નવા ફંક્શન્સ ---
 def get_oi_data(oex, name, spot, step):
     if master_df.empty:
@@ -282,7 +283,7 @@ def get_auto_watchlist():
                     "ટ્રેન્ડ (Trend)": trend
                 })
 
-    return pd.DataFrame(strong_list)    st.session_state["sig_log"] = []
+    return pd.DataFrame(strong_list)
 
 ist_now = datetime.now(pytz.timezone("Asia/Kolkata"))
 st.header(f"iPro Trader 5/5 Option Radar ({ist_now.strftime('%I:%M:%S %p')})")
