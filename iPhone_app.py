@@ -150,21 +150,23 @@ def get_opt_full(name, spot, ot, step=None, itype="OPTIDX", oex="NFO"):
 def get_opt(name, spot, ot, step=None, itype="OPTIDX", oex="NFO"):
     return get_opt_full(name, spot, ot, step, itype, oex)[:2]
 
-def calc_both_scores_5(d, m5=None, ce_oi=0, pe_oi=0):
+def calc_both_scores_5(d, m5=None, ce_oi=0, pe_oi=0, ce_vol=0, pe_vol=0):
     ltp, op, hi, lo, cl = d["ltp"], d["open"], d["high"], d["low"], d["close"]
     if m5:
-        ce = (ltp > m5["ema9"]) + (ltp > m5["p_h"]) + (ltp > m5["o"]) + (ltp > cl)
-        pe = (ltp < m5["ema9"]) + (ltp < m5["p_l"]) + (ltp < m5["o"]) + (ltp < cl)
+        ce = (ltp > m5["ema9"]) + (ltp > m5["ema21"]) + (ltp > op)
+        pe = (ltp < m5["ema9"]) + (ltp < m5["ema21"]) + (ltp < op)
     else:
-        rng = (hi - lo) if (hi - lo) > 0 else 1.0
-        ce = (ltp > cl) + (ltp > op) + (((ltp - lo) / rng) > 0.6) + (ltp >= hi * 0.996)
-        pe = (ltp < cl) + (ltp < op) + (((hi - ltp) / rng) > 0.6) + (ltp <= lo * 1.004)
-    if pe_oi > 0 or ce_oi > 0:
+        ce = (ltp > cl) + (ltp > op)
+        pe = (ltp < cl) + (ltp < op)
         if pe_oi > ce_oi:
             ce += 1
         elif ce_oi > pe_oi:
             pe += 1
-    return max(int(ce), 1), max(int(pe), 1)
+        if ce_vol > pe_vol:
+            ce += 1
+        elif pe_vol > ce_vol:
+            pe += 1
+    return max(min(int(ce), 5), 1), max(min(int(pe), 5), 1)
 
 def get_gujarati_oi_msg(ce_oi, pe_oi):
     diff_l = (pe_oi - ce_oi) / 100000
@@ -336,7 +338,7 @@ with tab1:
                 pct = (chg / lv["close"]) * 100
                 ce_sym, ce_pr, ce_vol, ce_oi = get_opt_full(nm, ltp, "CE", stp, "OPTIDX", oex)
                 pe_sym, pe_pr, pe_vol, pe_oi = get_opt_full(nm, ltp, "PE", stp, "OPTIDX", oex)
-                ce_sc, pe_sc = calc_both_scores_5(lv, mtf, ce_oi, pe_oi)
+                ce_sc, pe_sc = calc_both_scores_5(lv, mtf, ce_oi, pe_oi, ce_vol, pe_vol)
                 oi_guj_txt, oi_dir = get_gujarati_oi_msg(ce_oi, pe_oi)
                 ot = "CE" if ce_sc >= pe_sc else "PE"
                 m = 1 if ot == "CE" else -1
@@ -369,7 +371,7 @@ with tab1:
                     else:
                         st.warning(rev_txt)
                 for sc_v, s_s, s_p, s_ot in [(ce_sc, ce_sym, ce_pr, "CE"), (pe_sc, pe_sym, pe_pr, "PE")]:
-                    if sc_v >= 4 and s_p > 0:
+                    if sc_v >= 3 and s_p > 0:
                         auto_watchlist.append((sc_v, "INDEX", s_s, s_ot, s_p, oi_guj_txt))
                         etxt = f"{ist_now.strftime('%H:%M:%S')} - {s_s} ({sc_v}/5) @ Rs.{s_p:.2f}"
                         if not st.session_state["sig_log"] or f"{s_s} ({sc_v}/5)" not in st.session_state["sig_log"][0]:
