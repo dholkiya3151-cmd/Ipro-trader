@@ -171,11 +171,13 @@ def calc_both_scores_5(d, m5=None, ce_oi=0, pe_oi=0, ce_vol=0, pe_vol=0):
 def get_gujarati_oi_msg(ce_oi, pe_oi):
     diff_l = (pe_oi - ce_oi) / 100000
     pcr = (pe_oi / ce_oi) if ce_oi > 0 else 1.0
-    if pe_oi > ce_oi:
-        return f"🟢 PE OI +{diff_l:.1f}L વધારે (PCR {pcr:.2f}) — મજબૂત સપોર્ટ (CE બાજુ તેજી)", "CE"
-    elif ce_oi > pe_oi:
-        return f"🔴 CE OI +{abs(diff_l):.1f}L વધારે (PCR {pcr:.2f}) — મજબૂત રેઝિસ્ટન્સ (PE બાજુ મંદી)", "PE"
-    return "🟡 CE અને PE OI સરખા — સાઈડવેઝ બજાર", "WAIT"
+    if abs(diff_l) < 0.5 or (0.85 <= pcr <= 1.18):
+        return f"🟡 OI બંને બાજુ સરખું ({diff_l:+.1f}L | PCR {pcr:.2f}) — સાઈડવેઝ બજાર, ટ્રેપથી બચવું", "NEUTRAL"
+    elif pe_oi > ce_oi and pcr > 1.18:
+        return f"🟢 PE OI +{diff_l:.1f}L વધારે (PCR {pcr:.2f}) — મજબૂત સપોર્ટ (15m/30m BULL હોય તો જ CE)", "BULL"
+    elif ce_oi > pe_oi and pcr < 0.85:
+        return f"🔴 CE OI +{abs(diff_l):.1f}L વધારે (PCR {pcr:.2f}) — મજબૂત રેઝિસ્ટન્સ (15m/30m BEAR હોય તો જ PE)", "BEAR"
+    return f"🟡 સામાન્ય OI (PCR {pcr:.2f}) — ટ્રેન્ડ મુજબ આગળ વધો", "NEUTRAL"
 
 def calc_score(d):
     c, p = calc_both_scores_5(d)
