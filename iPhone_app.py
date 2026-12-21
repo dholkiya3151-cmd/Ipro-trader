@@ -430,7 +430,7 @@ elif page_sel == "All F&O, 3:15 BTST & Hero-Zero":
     r_s1 = st.columns(4)
     r_s2 = st.columns(4)
     s_boxes = [r_s1[0], r_s1[1], r_s1[2], r_s1[3], r_s2[0], r_s2[1], r_s2[2], r_s2[3]]
-    for idx_s, (_, nm_s, tk_s, ltp_s, cl_s, op_s, hi_s, lo_s) in enumerate(m_list[:8]):
+    for idx_s, (_, nm_s, tk_s, ltp_s, cl_s, op_s, hi_s, lo_s, pct_s) in enumerate(m_list[:8]):
         with s_boxes[idx_s]:
             with st.container(border=True):
                 d15_s = get_tf_data("NSE", tk_s, "FIFTEEN_MINUTE")
