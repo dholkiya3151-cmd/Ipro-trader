@@ -283,7 +283,7 @@ with st.container(border=True):
 auto_watchlist = []
 watchlist_placeholder = st.empty()
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=15)
 def get_fno_snapshot():
     if not smart_api or fno_eq_df.empty:
         return []
@@ -304,9 +304,9 @@ def get_fno_snapshot():
             continue
     return res
 
-tab1, tab2 = st.tabs(["Index 5/5 & Levels", "All F&O, 3:15 BTST & Hero-Zero"])
+page_sel = st.radio("Select Page:", ["Index 5/5 & Levels", "All F&O, 3:15 BTST & Hero-Zero"], horizontal=True)
 
-with tab1:
+if page_sel == "Index 5/5 & Levels":
     tf_choice = st.radio("Timeframe:", ["5 Min", "15 Min", "30 Min"], horizontal=True, label_visibility="collapsed")
     tf_map = {"5 Min": "FIVE_MINUTE", "15 Min": "FIFTEEN_MINUTE", "30 Min": "THIRTY_MINUTE"}
     sel_tf = tf_map[tf_choice]
