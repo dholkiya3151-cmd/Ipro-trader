@@ -435,7 +435,7 @@ elif page_sel == "All F&O, 3:15 BTST & Hero-Zero":
     for idx_s, (_, nm_s, tk_s, ltp_s, cl_s, op_s, hi_s, lo_s, pct_s) in enumerate(m_list[:8]):
         with s_boxes[idx_s]:
             
- with st.container(border=True):
+ 
                     d15_s = get_tf_data("NSE", tk_s, "FIFTEEN_MINUTE")
                     time.sleep(0.15)
                     d30_s = get_tf_data("NSE", tk_s, "THIRTY_MINUTE")
