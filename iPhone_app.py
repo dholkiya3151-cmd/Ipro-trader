@@ -320,9 +320,9 @@ if page_sel == "Index 5/5 & Levels":
         ("FINNIFTY", "FINNIFTY", "NSE", "Nifty Fin Service", "99926037", 50, "NFO"),
         ("MIDCPNIFTY", "MIDCAP", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO"),
     ]
-    row1 = st.columns(3)
-    row2 = st.columns(3)
-    all_boxes = [row1[0], row1[1], row1[2], row2[0], row2[1]]
+    row1 = st.columns(4)
+    row2 = st.columns(4)
+    all_boxes = [row1[0], row1[1], row1[2], row1[3], row2[0], row2[1], row2[2], row2[3]]  
 
     for i, (nm, disp, ex, sy, tk, stp, oex) in enumerate(idx_list):
         with all_boxes[i]:
@@ -380,7 +380,7 @@ if page_sel == "Index 5/5 & Levels":
                             st.session_state["sig_log"] = ([etxt] + st.session_state["sig_log"])[:20]
 
     fno_snap = get_fno_snapshot()
-    with row2[2]:
+    with all_boxes[5]:
         with st.container(border=True):
             st.subheader("Early Breakout")
             early_hits = []
@@ -401,24 +401,45 @@ if page_sel == "Index 5/5 & Levels":
                 st.write("Scanning (0.6% - 2.2%)...")
 
     
-    st.subheader("Expiry Hero-Zero (2:45 PM+)")
-    if ist_now.hour > 14 or (ist_now.hour == 14 and ist_now.minute >= 45):
-        hz_found = False
-        for nm, disp, ex, sy, tk, stp, oex in idx_list:
-            if nm in spots:
-                ltp, stp_v, oex_v, lv = spots[nm]
-                sc, ot = calc_score(lv)
-                rz = find_hz(nm, ltp, ot, stp_v, oex_v)
-                if rz and str(rz[3].date()) == str(ist_now.date()):
-                    hz_found = True
-                    if sc >= 3:
-                        st.success(f"{disp} Expiry Hero-Zero: {rz[0]} | Buy @ Rs.{rz[1]:.1f} | Target: Rs.{rz[1]*2:.1f} - Rs.{rz[1]*3:.1f} | SL: Rs.{rz[1]*0.5:.1f}")
-                    else:
-                        st.warning(f"{disp} Expiry Today ({rz[0]} @ Rs.{rz[1]:.1f}) - Score {sc}/5 (Wait for 4/5)")
-        if not hz_found:
-            st.info("આજે કોઈ પણ Index ની Expiry નથી અથવા Rs.10-55 નો ઓપ્શન નથી.")
-    else:
-        st.info("Expiry Hero-Zero Signal બપોરે 2:45 PM પછી જ એક્ટિવ થશે.")
+    with all_boxes[6]:
+        with st.container(border=True):
+            st.subheader("3:15 BTST")
+            if ist_now.hour == 15 and ist_now.minute >= 0:
+                btst_found = False
+                for nm, disp, ex, sy, tk, stp, oex in idx_list:
+                    if nm in spots:
+                        ltp, stp_v, oex_v, lv = spots[nm]
+                        sc, ot = calc_score(lv)
+                        if sc >= 4:
+                            sym, pr = get_opt(nm, round(ltp / stp_v) * stp_v, ot, oex_v)
+                            if pr > 0:
+                                st.success(f"**{disp} {ot}** | @{pr:.1f} | {sc}/5")
+                                btst_found = True
+                if not btst_found:
+                    st.write("કોઈ મજબૂત (4/5+) BTST સેટઅપ નથી.")
+            else:
+                st.info("3:15 BTST સિગ્નલ બપોરે 3:00 થી 3:30 વાગ્યે લાઈવ થશે.")
+
+    with all_boxes[7]:
+        with st.container(border=True):
+            st.subheader("Expiry Hero-Zero")
+            if ist_now.hour > 14 or (ist_now.hour == 14 and ist_now.minute >= 45):
+                hz_found = False
+                for nm, disp, ex, sy, tk, stp, oex in idx_list:
+                    if nm in spots:
+                        ltp, stp_v, oex_v, lv = spots[nm]
+                        sc, ot = calc_score(lv)
+                        rz = find_hz(nm, ltp, ot, stp_v, oex_v)
+                        if rz and str(rz[3].date()) == str(ist_now.date()):
+                            hz_found = True
+                            if sc >= 3:
+                                st.success(f"**{disp} {rz[1]} {ot}** | @{rz[2]:.1f} | {sc}/5")
+                            else:
+                                st.warning(f"**{disp} {rz[1]} {ot}** | @{rz[2]:.1f} | {sc}/5")
+                if not hz_found:
+                    st.info("આજે કોઈ Index ની Expiry નથી.")
+            else:
+                st.info("Hero-Zero સિગ્નલ બપોરે 2:45 વાગ્યે લાઈવ થશે.")
 
 elif page_sel == "All F&O, 3:15 BTST & Hero-Zero":
     fno_snap = get_fno_snapshot()
