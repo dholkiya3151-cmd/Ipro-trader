@@ -536,3 +536,115 @@ with st.expander("Today Signal History Log (4/5 & 5/5)", expanded=False):
             st.write("- " + lg)
     else:
         st.write("No 4/5 or 5/5 signal recorded yet.")   
+# ==============================================================================
+# 🚀 5% FINAL UPGRADE: PRE-MOVE RADAR + 7%–300% RUNNER + VIRTUAL BTST નોંધ
+# (જૂના કોડમાં કોઈ ફેરફાર કર્યા વગર સૌથી નીચે ઉમેરવા માટે)
+# ==============================================================================
+st.markdown("---")
+st.markdown("## 🚀 Pro Radar: Pre-Move Alert, 7%–300% Runner & Virtual BTST")
+
+# 1. PRE-MOVE RADAR & 7%–300% JACKPOT RUNNER (INDEX LIVE CHECK)
+try:
+    _radar_idx = st.selectbox(
+        "🔍 Pre-Move & 7%–300% Runner માટે ઇન્ડેક્સ પસંદ કરો:",
+        ["NIFTY 50", "BANK NIFTY", "SENSEX"],
+        key="pro_radar_idx_select"
+    )
+    _sym_map = {"NIFTY 50": "^NSEI", "BANK NIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
+    _df_r = yf.download(_sym_map[_radar_idx], period="2d", interval="5m", progress=False)
+
+    if not _df_r.empty:
+        if isinstance(_df_r.columns, pd.MultiIndex):
+            _df_r.columns = _df_r.columns.get_level_values(0)
+        _today_r = _df_r[_df_r.index.date == _df_r.index[-1].date()]
+        if len(_today_r) < 2:
+            _today_r = _df_r.tail(20)
+
+        _ltp_r = float(_today_r["Close"].iloc[-1])
+        _low_r = float(_today_r["Low"].min())
+        _open_r = float(_today_r["Open"].iloc[0])
+        _ema9_r = float(_today_r["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
+        _vol_last = float(_today_r["Volume"].iloc[-1])
+        _vol_avg = float(_today_r["Volume"].rolling(10).mean().iloc[-1])
+        _vol_ratio = round(_vol_last / _vol_avg, 2) if _vol_avg > 0 else 1.0
+
+        _spot_from_low = ((_ltp_r - _low_r) / _low_r) * 100 if _low_r > 0 else 0
+        _est_opt_move = round(_spot_from_low * 18, 1)
+        _range_4c = ((_today_r["High"].tail(4).max() - _today_r["Low"].tail(4).min()) / _ltp_r) * 100
+
+        # Pre-Move Alert (ભાવ વધ્યા પહેલાંનો સંકેત)
+        if _vol_ratio >= 2.2 and _range_4c < 0.35:
+            st.warning(f"⚡ **PRE-MOVE ALERT:** ભાવ સ્થિર છે પણ વોલ્યુમ {_vol_ratio}x વધ્યું! મોટા બ્રેકઆઉટની તૈયારી.")
+        elif _ltp_r > _ema9_r and _vol_ratio >= 1.5:
+            st.success(f"🟢 **EARLY BUYING:** 9 EMA ({round(_ema9_r,2)}) ઉપર ખરીદી શરૂ (Vol: {_vol_ratio}x)")
+        else:
+            st.info(f"👀 **Pre-Move Radar:** {_radar_idx} Spot: {round(_ltp_r,2)} | Day Low: {round(_low_r,2)} | 9 EMA Trail SL: {round(_ema9_r,2)}")
+
+        # 7% to 300% Dynamic Runner Message
+        if _est_opt_move >= 150:
+            _r_msg = f"🔥 JACKPOT RUNNER (+{_est_opt_move}% Est. Move) — 9 EMA ({round(_ema9_r,2)}) પર ટ્રેઇલ કરો!"
+        elif _est_opt_move >= 50:
+            _r_msg = f"🚀 BIG RALLY (+{_est_opt_move}% Est.) — 70% બુક કરો, બાકી 200%–300% માટે રાખો"
+        elif _est_opt_move >= 25:
+            _r_msg = "💰 +25% HIT — SL ને +15% પર લોક કરો"
+        elif _est_opt_move >= 15:
+            _r_msg = "✅ +15% HIT — 50% પ્રોફિટ બુક કરો"
+        elif _est_opt_move >= 7:
+            _r_msg = "🛡️ +7% HIT — SL ખરીદ ભાવ (Cost) પર લાવો"
+        else:
+            _r_msg = f"⏳ Day Low ({round(_low_r,2)}) સપોર્ટ પાસેથી રિવર્સલ અથવા 9 EMA બ્રેકઆઉટની રાહ જુઓ"
+
+        st.info(f"**🎯 7% ➔ 300% Runner Status:** {_r_msg}")
+except Exception:
+    st.caption("📡 લાઇવ રડાર ડેટા અપડેટ થઈ રહ્યો છે...")
+
+# 2. VIRTUAL BTST નોંધ બોક્સ (ફક્ત નોંધ માટે — પૈસા એડ કરવાના નથી)
+st.markdown("### 📝 Virtual BTST નોંધ (સવારે Hold કે Exit ચેક કરવા માટે)")
+if "my_btst_note" not in st.session_state:
+    st.session_state.my_btst_note = None
+
+if st.session_state.my_btst_note is None:
+    _bc1, _bc2, _bc3 = st.columns(3)
+    with _bc1:
+        _b_idx = st.selectbox("ઇન્ડેક્સ", ["NIFTY 50", "BANK NIFTY", "SENSEX"], key="v_btst_idx")
+    with _bc2:
+        _b_opt = st.text_input("ઓપ્શન (દા.ત. 25800 CE)", value="25800 CE", key="v_btst_opt")
+    with _bc3:
+        _b_prc = st.number_input("ખરીદ ભાવ (₹)", min_value=1.0, value=110.0, step=1.0, key="v_btst_prc")
+
+    if st.button("🟢 Virtual BUY (BTST નોંધ રાખો)", key="btn_v_buy"):
+        _snap = yf.download({"NIFTY 50": "^NSEI", "BANK NIFTY": "^NSEBANK", "SENSEX": "^BSESN"}[_b_idx], period="1d", interval="5m", progress=False)
+        if isinstance(_snap.columns, pd.MultiIndex):
+            _snap.columns = _snap.columns.get_level_values(0)
+        _sp = float(_snap["Close"].iloc[-1]) if not _snap.empty else 0.0
+        st.session_state.my_btst_note = {
+            "idx": _b_idx, "opt": _b_opt, "buy": _b_prc, "spot": round(_sp, 2)
+        }
+        st.rerun()
+else:
+    _nt = st.session_state.my_btst_note
+    _live_b = yf.download({"NIFTY 50": "^NSEI", "BANK NIFTY": "^NSEBANK", "SENSEX": "^BSESN"}[_nt["idx"]], period="2d", interval="5m", progress=False)
+    if not _live_b.empty:
+        if isinstance(_live_b.columns, pd.MultiIndex):
+            _live_b.columns = _live_b.columns.get_level_values(0)
+        _cur_sp = float(_live_b["Close"].iloc[-1])
+        _ema9_b = float(_live_b["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
+        _diff = (_cur_sp - _nt["spot"]) if "CE" in _nt["opt"].upper() else (_nt["spot"] - _cur_sp)
+        _est_p = max(1.0, round(_nt["buy"] + (_diff * 0.55), 2))
+        _pnl = round(((_est_p - _nt["buy"]) / _nt["buy"]) * 100, 1)
+
+        if _pnl >= 25:
+            _dec = "💰 BIG PROFIT / GAP-UP: ખુલતાની સાથે 70% બુક કરો, બાકી 9 EMA પર ટ્રેઇલ કરો!"
+        elif _pnl >= 7 and _cur_sp > _ema9_b:
+            _dec = "🚀 HOLD: 9 EMA ઉપર મજબૂત છે — મોટા ટાર્ગેટ માટે ટ્રેઇલિંગ SL સાથે રાખો."
+        elif _pnl < -12 or _cur_sp < _ema9_b:
+            _dec = "🛑 EXIT NOW (કાઢી નાખો): સપોર્ટ તૂટ્યો છે — Virtual SELL દબાવી બહાર નીકળો."
+        else:
+            _dec = "⏳ WAIT TILL 9:30 AM: સવારની પહેલી 5–15 મિનિટની કેન્ડલ જુઓ."
+
+        st.success(f"📌 **ચાલુ BTST નોંધ:** {_nt['idx']} {_nt['opt']} | ખરીદ ભાવ: ₹{_nt['buy']} | અંદાજિત ભાવ: ₹{_est_p} (**{_pnl}%**)")
+        st.warning(f"**સવારનો નિર્ણય:** {_dec}")
+
+    if st.button("🔴 Virtual SELL (નોંધ પૂરી કરો / કાઢી નાખો)", key="btn_v_sell"):
+        st.session_state.my_btst_note = None
+        st.rerun()
