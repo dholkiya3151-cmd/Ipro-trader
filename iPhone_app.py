@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from SmartApi import SmartConnect
 from streamlit_autorefresh import st_autorefresh
-
+import time
 st.set_page_config(page_title="iPro Trader 5/5", page_icon="📈", layout="wide")
 st_autorefresh(interval=25000, key="datarefresh")
 
