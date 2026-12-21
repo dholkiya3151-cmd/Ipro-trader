@@ -437,8 +437,8 @@ elif page_sel == "All F&O, 3:15 BTST & Hero-Zero":
             
  
                 d15_s = get_tf_data("NSE", tk_s, "FIFTEEN_MINUTE")
-                 time.sleep(0.15)
-                 d30_s = get_tf_data("NSE", tk_s, "THIRTY_MINUTE")
+                time.sleep(0.15)
+                d30_s = get_tf_data("NSE", tk_s, "THIRTY_MINUTE")
                  lv_s = {"ltp": ltp_s, "close": cl_s, "open": op_s, "high": hi_s, "low": lo_s}
                 
                 sub_s = master_df[(master_df["exch_seg"] == "NFO") & (master_df["name"] == nm_s) & (master_df["instrumenttype"] == "OPTSTK")]
