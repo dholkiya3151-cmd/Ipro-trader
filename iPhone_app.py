@@ -387,9 +387,9 @@ if page_sel == "Index 5/5 & Levels":
             for nm, tk_s, ltp, cl, op, hi, lo in fno_snap:
                 pct = ((ltp - cl) / cl) * 100
                 pos = (ltp - lo) / (hi - lo)
-                if 0.6 <= pct <= 2.2 and pos >= 0.85:
+                if 1.2 <= pct <= 2.5 and pos >= 0.85:
                     early_hits.append((pos, nm, ltp, "CE", pct))
-                elif -2.2 <= pct <= -0.6 and pos <= 0.15:
+                elif -2.5 <= pct <= -1.2 and pos <= 0.15:
                     early_hits.append((1 - pos, nm, ltp, "PE", pct))
             early_hits.sort(reverse=True)
             if early_hits:
