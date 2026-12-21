@@ -11,12 +11,21 @@ import time
 st.set_page_config(page_title="iPro Trader 5/5", page_icon="📈", layout="wide")
 st_autorefresh(interval=25000, key="datarefresh")
 
-if st.query_params.get("pin") != "6631":
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+
+if "pin" in st.query_params or "auth" in st.query_params:
+    st.query_params.clear()
+
+if not st.session_state.authenticated:
     st.title("🔐 iPro Trader Login")
-    p = st.text_input("4-Digit PIN:", type="password")
-    if st.button("Login") and p == "6631":
-        st.query_params.update({"pin": "6631", "auth": "1"})
-        st.rerun()
+    p = st.text_input("4-Digit PIN:", type="password", max_chars=4)
+    if st.button("Login"):
+        if p == "6631":
+            st.session_state.authenticated = True
+            st.rerun()
+        else:
+            st.error("ખોટો PIN!")
     st.stop()
 
 @st.cache_resource(ttl=3600)
