@@ -516,41 +516,6 @@ elif page_sel == "All F&O, 3:15 BTST & Hero-Zero":
             with scols[i % 2]:
                 st.success(f"**{sym}** (Spot: Rs.{sp}) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f}\n\n🎯 T1: {round(op*1.2,2)} | T2: {round(op*1.4,2)} | T3: {round(op*1.6,2)} | T4: {round(op*1.8,2)} | 🛑 SL: {round(op*0.8,2)}")
 
-    st.divider()
-    st.subheader("3:15 BTST Scanner (Index & Stocks)")
-    bcols = st.columns(2)
-    bi = 0
-    for nm in ["NIFTY", "SENSEX", "BANKNIFTY", "MIDCPNIFTY"]:
-        if nm in spots:
-            ltp, stp, oex, lv = spots[nm]
-            sc, ot = calc_score(lv)
-            sym, op = get_opt(nm, ltp, ot, stp, "OPTIDX", oex)
-            if op > 0:
-                with bcols[bi % 2]:
-                    st.success(f"**{sym}** (Index BTST) | Entry: Rs.{op:.2f}\n\n🎯 T1: {round(op*1.2,2)} | T2: {round(op*1.4,2)} | T3: {round(op*1.6,2)} | T4: {round(op*1.8,2)} | 🛑 SL: {round(op*0.8,2)}")
-                bi += 1
-    for _, nm, sp, ot, sc, pct in btst[:4]:
-        sym, op = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
-        if op > 0:
-            with bcols[bi % 2]:
-                st.success(f"**{sym}** (Stock BTST) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f}\n\n🎯 T1: {round(op*1.2,2)} | T2: {round(op*1.4,2)} | T3: {round(op*1.6,2)} | T4: {round(op*1.8,2)} | 🛑 SL: {round(op*0.8,2)}")
-            bi += 1
-
-    st.divider()
-    st.subheader("All Index Hero-Zero Scanner (Rs.10 - Rs.55)")
-    for nm in ["NIFTY", "SENSEX", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"]:
-        if nm in spots:
-            ltp, stp, oex, lv = spots[nm]
-            _, pot = calc_score(lv)
-            st.write(f"Index: {nm} ({ltp:,.2f})")
-            hcols = st.columns(2)
-            for idx_o, ot in enumerate([pot, ("PE" if pot == "CE" else "CE")]):
-                with hcols[idx_o]:
-                    rz = find_hz(nm, ltp, ot, stp, oex)
-                    if rz:
-                        st.warning(f"{rz[0]} ({rz[2]}) | Entry: Rs.{rz[1]:.2f} | T1: {round(rz[1]*1.8,2)} | T2: {round(rz[1]*2.5,2)} | SL: {round(rz[1]*0.5,2)}")
-                    else:
-                        st.info(f"{nm} {ot}: No strike in Rs.10-55.")
 
 with watchlist_placeholder.container():
     st.subheader("⭐ Auto Watchlist (Strong OI + Trend | 4/5 & 5/5 સ્કોર)")
