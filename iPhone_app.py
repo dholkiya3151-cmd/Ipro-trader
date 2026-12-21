@@ -418,7 +418,7 @@ if page_sel == "Index 5/5 & Levels":
     else:
         st.info("Expiry Hero-Zero Signal બપોરે 2:45 PM પછી જ એક્ટિવ થશે.")
 
-with tab2:
+elif page_sel == "All F&O, 3:15 BTST & Hero-Zero":
     st.subheader("Top 6 Big Move F&O Stocks (Live 5/5 & ગુજરાતી OI)")
     m_list = []
     for nm_m, tk_m, ltp_m, cl_m, op_m, hi_m, lo_m in fno_snap:
