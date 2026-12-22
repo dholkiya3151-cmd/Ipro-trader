@@ -405,7 +405,7 @@ if page_sel == "Index 5/5 & Levels":
                 for _, nm, sp, ot, pct in early_hits[:3]:
                     sym, pr = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
                     if pr > 0:
-                        st.info(f"**{nm} {ot}** ({pct:+.1f}%) | **@ {pr:.1f}** | T1:{round(pr*1.2,1)} T2:{round(pr*1.4,1)} | **{calc_score({'ltp': sp, 'open': sp, 'high': sp, 'low': sp, 'close': sp/(1+pct/100)})[0]}/5**")
+                        st.info(f"**{nm} {ot}** ({pct:+.1f}%) | **@ {pr:.1f}** | SL:{round(pr*0.88,1)} | T1:{round(pr*1.15,1)} | **{calc_score({'ltp': sp, 'open': sp, 'high': sp, 'low': sp, 'close': sp/(1+pct/100)})[0]}/5**")
             else:
                 st.write("Scanning (0.6% - 2.2%)...")
 
@@ -582,3 +582,53 @@ else:
     if st.button("🔴 Virtual SELL (નોંધ પૂરી કરો / કાઢી નાખો)", key="btn_v_sell"):
         st.session_state.my_btst_note = None
         st.rerun()
+# ==========================================
+# 🎯 EXACT BUY & SELL SIGNAL BOX (ક્યાં લેવું & ક્યાં વેચવું)
+# ==========================================
+st.divider()
+st.subheader("🎯 Exact BUY & SELL Signal (લાઈવ એન્ટ્રી અને એક્ઝિટ લેવલ)")
+
+try:
+    _sig_found = False
+    _bs_cols = st.columns(2)
+    _col_i = 0
+
+    for _nm, _disp, _ex, _sy, _tk, _stp, _oex in idx_list:
+        if _nm in spots:
+            _ltp, _stp_v, _oex_v, _lv = spots[_nm]
+            _mtf = get_tf_data(_ex, _tk, "FIVE_MINUTE")
+            _ce_s, _ce_p, _ce_v, _ce_o = get_opt_full(_nm, _ltp, "CE", _stp_v, "OPTIDX", _oex_v)
+            _pe_s, _pe_p, _pe_v, _pe_o = get_opt_full(_nm, _ltp, "PE", _stp_v, "OPTIDX", _oex_v)
+            _csc, _psc = calc_both_scores_5(_lv, _mtf, _ce_o, _pe_o, _ce_v, _pe_v)
+
+            for _sc, _sym, _pr, _ot in [(_csc, _ce_s, _ce_p, "CE"), (_psc, _pe_s, _pe_p, "PE")]:
+                if _sc >= 4 and _pr > 0:
+                    _sig_found = True
+                    _sl_pr = round(_pr * 0.85, 1)    # -15% Stoploss
+                    _t1_pr = round(_pr * 1.08, 1)    # +8% (7% Runner Safe)
+                    _t2_pr = round(_pr * 1.18, 1)    # +18% Target 2
+                    _t3_pr = round(_pr * 1.35, 1)    # +35% Jackpot Target
+
+                    with _bs_cols[_col_i % 2]:
+                        if _ot == "CE":
+                            st.success(
+                                f"🟢 **BUY SIGNAL ({_disp} — {_sc}/5)**\n\n"
+                                f"📌 ઓપ્શન: **{_sym}**\n\n"
+                                f"🛒 **BUY ભાવ:** **₹{_pr:.1f}** (અથવા આસપાસ)\n\n"
+                                f"🛑 **STOPLOSS (SL):** **₹{_sl_pr}**\n\n"
+                                f"💰 **SELL (Target):** **₹{_t1_pr}** (50% Book) | **₹{_t2_pr}** | **₹{_t3_pr}+**"
+                            )
+                        else:
+                            st.error(
+                                f"🔴 **BUY SIGNAL ({_disp} — {_sc}/5)**\n\n"
+                                f"📌 ઓપ્શન: **{_sym}**\n\n"
+                                f"🛒 **BUY ભાવ:** **₹{_pr:.1f}** (અથવા આસપાસ)\n\n"
+                                f"🛑 **STOPLOSS (SL):** **₹{_sl_pr}**\n\n"
+                                f"💰 **SELL (Target):** **₹{_t1_pr}** (50% Book) | **₹{_t2_pr}** | **₹{_t3_pr}+**"
+                            )
+                    _col_i += 1
+
+    if not _sig_found:
+        st.info("⏳ અત્યારે કોઈ Index માં 4/5 કે 5/5 પાક્કું BUY સિગ્નલ નથી — સાઈડવેઝ માર્કેટમાં ઉતાવળ ન કરવી.")
+except Exception:
+    st.caption("⏳ Exact Buy/Sell સિગ્નલ ડેટા અપડેટ થઈ રહ્યો છે...")
