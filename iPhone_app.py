@@ -9,7 +9,7 @@ from SmartApi import SmartConnect
 from streamlit_autorefresh import st_autorefresh
 import time
 st.set_page_config(page_title="iPro Trader 5/5", page_icon="📈", layout="wide")
-st_autorefresh(interval=25000, key="datarefresh")
+st_autorefresh(interval=45000, key="datarefresh")
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
