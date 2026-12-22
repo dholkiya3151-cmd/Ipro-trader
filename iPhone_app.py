@@ -632,24 +632,26 @@ with _top_sig_box:
                 if _pick:
                     _sc, _sym, _pr, _ot = _pick
                     _sig_found = True
-                    _sl_pr = round(_pr * 0.85, 1)
-                    _t1_pr = round(_pr * 1.07, 1)
-                    _t2_pr = round(_pr * 1.16, 1)
-                    _t3_pr = round(_pr * 1.30, 1)
+                    _avg_pr = round(_pr * 0.72, 1)   # -28% પર 1 વાર Average લેવલ
+                    _sl_pr = round(_pr * 0.65, 1)    # -35% પર પાક્કો Disaster SL
+                    _t1_pr = round(_pr * 1.08, 1)    # +8% ટાર્ગેટ 1
+                    _t2_pr = round(_pr * 1.25, 1)    # +25% ટાર્ગેટ 2
+                    _t3_pr = round(_pr * 1.60, 1)    # +60%+ જેકપોટ ટાર્ગેટ
+                    _safe_pr = round(((_pr + _avg_pr) / 2) * 1.50, 1) # મૂડી બહાર કાઢવાનું લેવલ
                     with _bs_cols[_col_i % 2]:
                         if _ot == "CE":
                             st.success(
                                 f"🟢 **BUY CE ({_disp} — {_sc}/5 પાક્કું)**\n\n"
-                                f"📌 ઓપ્શન: **{_sym}**\n\n"
-                                f"🛒 **BUY ભાવ:** **₹{_pr:.1f}** | 🛑 **SL:** **₹{_sl_pr}**\n\n"
-                                f"💰 **SELL (Target):** **₹{_t1_pr}** (7% બુક) | **₹{_t2_pr}** | **₹{_t3_pr}+**"
+                                f"📌 ઓપ્શન: **{_sym}** | 🛒 **BUY:** **₹{_pr:.1f}**\n\n"
+                                f"🛡️ **Spike Shield:** ઝટકામાં ગભરાઈને વેચશો નહીં! સપોર્ટ પર **₹{_avg_pr}** પાસે 1 વાર Average | પાક્કો SL: **₹{_sl_pr}**\n\n"
+                                f"💰 **SELL (Target):** **₹{_t1_pr}** (8% બુક) | **₹{_t2_pr}** | **₹{_t3_pr}+** *(મૂડી સેફ: ₹{_safe_pr})*"
                             )
                         else:
                             st.error(
                                 f"🔴 **BUY PE ({_disp} — {_sc}/5 પાક્કું)**\n\n"
-                                f"📌 ઓપ્શન: **{_sym}**\n\n"
-                                f"🛒 **BUY ભાવ:** **₹{_pr:.1f}** | 🛑 **SL:** **₹{_sl_pr}**\n\n"
-                                f"💰 **SELL (Target):** **₹{_t1_pr}** (7% બુક) | **₹{_t2_pr}** | **₹{_t3_pr}+**"
+                                f"📌 ઓપ્શન: **{_sym}** | 🛒 **BUY:** **₹{_pr:.1f}**\n\n"
+                                f"🛡️ **Spike Shield:** ઝટકામાં ગભરાઈને વેચશો નહીં! સપોર્ટ પર **₹{_avg_pr}** પાસે 1 વાર Average | પાક્કો SL: **₹{_sl_pr}**\n\n"
+                                f"💰 **SELL (Target):** **₹{_t1_pr}** (8% બુક) | **₹{_t2_pr}** | **₹{_t3_pr}+** *(મૂડી સેફ: ₹{_safe_pr})*"
                             )
                     _col_i += 1
                 elif _csc == _psc and _csc >= 3:
