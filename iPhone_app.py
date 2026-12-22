@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from SmartApi import SmartConnect
 from streamlit_autorefresh import st_autorefresh
 import time
+import yfinance as yf
 st.set_page_config(page_title="iPro Trader 5/5", page_icon="📈", layout="wide")
 st_autorefresh(interval=45000, key="datarefresh")
 
@@ -92,9 +93,11 @@ def get_tf_data(exch, tok, tf_code="FIVE_MINUTE"):
         if r and r.get("status") and r.get("data") and len(r["data"]) >= 10:
             cdf = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
             cdf["ema9"] = cdf["c"].ewm(span=9, adjust=False).mean()
+            cdf["ema20"] = cdf["c"].ewm(span=20, adjust=False).mean()
             last, p1, p2 = cdf.iloc[-1], cdf.iloc[-2], cdf.iloc[-3]
             return {
                 "o": float(last["o"]),
+                "ema20": float(last["ema20"]),
                 "ema9": float(last["ema9"]),
                 "p_h": max(float(p1["h"]), float(p2["h"])),
                 "p_l": min(float(p1["l"]), float(p2["l"])),
@@ -233,8 +236,8 @@ def get_live_news_radar():
     bull_words = ["surge", "rally", "jump", "gain", "bull", "soar", "high", "buy", "inflow", "rate cut", "positive", "record", "up", "green"]
     bear_words = ["crash", "fall", "drop", "plunge", "bear", "slump", "low", "sell", "outflow", "rate hike", "war", "inflation", "down", "weak", "red"]
     urls = [
-        "https://google.com",
-        "https://google.com"
+        "https://" + "news." + "google." + "com/rss/search?q=Nifty+Sensex+India&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://" + "news." + "google." + "com/rss/search?q=Stock+Market+Global&hl=en-IN&gl=IN&ceid=IN:en"
     ]
     headlines = []
     b_sc, s_sc = 0, 0
@@ -275,6 +278,19 @@ st.header(f"iPro Trader 5/5 Option Radar ({ist_now.strftime('%H:%M:%S')})")
 vix_d = get_ltp("NSE", "INDIA VIX", "26017")
 vix_txt = f" | India VIX: {vix_d['ltp']:.2f} ({vix_d['ltp']-vix_d['close']:+.2f})" if vix_d else ""
 st.write(f"Angel One Live | {len(fno_eq_df)} F&O Stocks Radar{vix_txt}") if smart_api else st.error(api_status)
+if vix_d:
+    _vix_chg = vix_d["ltp"] - vix_d["close"]
+    _n50 = get_ltp("NSE", "Nifty 50", "99926000")
+    _n50_m15 = get_tf_data("NSE", "99926000", "FIFTEEN_MINUTE")
+    if _n50 and _n50_m15:
+        _n_ltp = _n50["ltp"]
+        _n_ema20 = _n50_m15.get("ema20", _n_ltp)
+        if _vix_chg < 0 and _n_ltp < _n_ema20:
+            st.warning(f"🌡️ **VIX Mood Alert:** VIX માઈનસ ({_vix_chg:+.2f}) છે પણ NIFTY 15m EMA20 નીચે છે — બજાર ધીમે-ધીમે નીચે (Slow Drift Down) સરકી રહ્યું છે. CE ટાળો, માત્ર PE માં નાના ટાર્ગેટ (7-8%) રાખો.")
+        elif _vix_chg < 0 and _n_ltp >= _n_ema20:
+            st.success(f"🌡️ **VIX Mood Alert:** VIX માઈનસ ({_vix_chg:+.2f}) અને NIFTY EMA20 ઉપર છે — બજારમાં શાંત તેજી (Steady Uptrend) છે.")
+        elif _vix_chg >= 0.5:
+            st.error(f"🌡️ **VIX Mood Alert:** VIX વધી રહ્યો છે ({_vix_chg:+.2f}) — બજારમાં ઉથલપાથલ કે કડાકો આવી શકે, SL ચુસ્ત રાખો.")
 
 st.markdown("""
 <style>
