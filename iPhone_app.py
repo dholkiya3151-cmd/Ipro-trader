@@ -347,7 +347,30 @@ with st.container(border=True):
         with st.expander("📰 તાજા માર્કેટ સમાચાર (India & Global Headlines)", expanded=False):
             for hl in news_list:
                 st.write("• " + hl)
+# === 🎯 15m & 30m RSI (60-50-40) + EMA (9, 20, 100) ડબલ કન્ફર્મેશન ===
+st.divider()
+st.subheader("🎯 15m & 30m RSI (60-50-40) + EMA (9-20-100) મેચિંગ રડાર")
 
+r_cols = st.columns(3)
+for idx_r, (nm, disp, ex, sy, tk, stp, oex) in enumerate([("NIFTY", "NIFTY", "NSE", "Nifty 50", "99926000", 50, "NFO"), ("SENSEX", "SENSEX", "BSE", "SENSEX", "99919000", 100, "BFO"), ("BANKNIFTY", "BANKNIFTY", "NSE", "Nifty Bank", "99926009", 100, "NFO"), ("FINNIFTY", "FINNIFTY", "NSE", "Nifty Fin Service", "99926037", 50, "NFO"), ("MIDCPNIFTY", "MIDCAP", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO")]):
+
+    d15_r = get_angel_rsi_ema(ex, tk, "FIFTEEN_MINUTE")
+    d30_r = get_angel_rsi_ema(ex, tk, "THIRTY_MINUTE")
+    if d15_r and d30_r:
+        p, e9, e20, e100, r15 = d15_r["c"], d15_r["e9"], d15_r["e20"], d15_r["e100"], d15_r["rsi"]
+        r30 = d30_r["rsi"]
+        with r_cols[idx_r % 3]:
+            with st.container(border=True):
+                st.markdown(f"**{disp}** (`{p:,.1f}`)")
+                if r15 > 60 and p > e9 and p > e20:
+                    st.success(f"🟢 **STRONG CE** | 15m RSI: `{r15:.1f}` (>60) & 9/20 EMA ઉપર")
+                elif r15 < 40 and p < e9 and p < e20:
+                    st.error(f"🔴 **STRONG PE** | 15m RSI: `{r15:.1f}` (<40) & 9/20 EMA નીચે")
+                elif 40 <= r15 <= 60:
+                    st.warning(f"🟡 **SIDEWAYS (No Trade)** | 15m RSI: `{r15:.1f}` (40-60 વચ્ચે)")
+                else:
+                    st.info(f"⚪ **WAIT (EMA મેચ નથી)** | 15m RSI: `{r15:.1f}`")
+                st.caption(f"30m RSI: **{r30:.1f}** | 9EMA:`{e9:,.0f}` | 20EMA:`{e20:,.0f}` | 100EMA:`{e100:,.0f}`")
 auto_watchlist = []
 watchlist_placeholder = st.empty()
 
@@ -599,56 +622,7 @@ try:
 except Exception:
     st.caption("📡 લાઇવ રડાર ડેટા અપડેટ થઈ રહ્યો છે...")
 
-# 2. VIRTUAL BTST નોંધ બોક્સ (ફક્ત નોંધ માટે — પૈસા એડ કરવાના નથી)
-st.markdown("### 📝 Virtual BTST નોંધ (સવારે Hold કે Exit ચેક કરવા માટે)")
-if "my_btst_note" not in st.session_state:
-    st.session_state.my_btst_note = None
 
-if st.session_state.my_btst_note is None:
-    _bc1, _bc2, _bc3 = st.columns(3)
-    with _bc1:
-        _b_idx = st.selectbox("ઇન્ડેક્સ", ["NIFTY 50", "BANK NIFTY", "SENSEX"], key="v_btst_idx")
-    with _bc2:
-        _b_opt = st.text_input("ઓપ્શન (દા.ત. 25800 CE)", value="25800 CE", key="v_btst_opt")
-    with _bc3:
-        _b_prc = st.number_input("ખરીદ ભાવ (₹)", min_value=1.0, value=110.0, step=1.0, key="v_btst_prc")
-
-    if st.button("🟢 Virtual BUY (BTST નોંધ રાખો)", key="btn_v_buy"):
-        _snap = yf.download({"NIFTY 50": "^NSEI", "BANK NIFTY": "^NSEBANK", "SENSEX": "^BSESN"}[_b_idx], period="1d", interval="5m", progress=False)
-        if isinstance(_snap.columns, pd.MultiIndex):
-            _snap.columns = _snap.columns.get_level_values(0)
-        _sp = float(_snap["Close"].iloc[-1]) if not _snap.empty else 0.0
-        st.session_state.my_btst_note = {
-            "idx": _b_idx, "opt": _b_opt, "buy": _b_prc, "spot": round(_sp, 2)
-        }
-        st.rerun()
-else:
-    _nt = st.session_state.my_btst_note
-    _live_b = yf.download({"NIFTY 50": "^NSEI", "BANK NIFTY": "^NSEBANK", "SENSEX": "^BSESN"}[_nt["idx"]], period="2d", interval="5m", progress=False)
-    if not _live_b.empty:
-        if isinstance(_live_b.columns, pd.MultiIndex):
-            _live_b.columns = _live_b.columns.get_level_values(0)
-        _cur_sp = float(_live_b["Close"].iloc[-1])
-        _ema9_b = float(_live_b["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
-        _diff = (_cur_sp - _nt["spot"]) if "CE" in _nt["opt"].upper() else (_nt["spot"] - _cur_sp)
-        _est_p = max(1.0, round(_nt["buy"] + (_diff * 0.55), 2))
-        _pnl = round(((_est_p - _nt["buy"]) / _nt["buy"]) * 100, 1)
-
-        if _pnl >= 25:
-            _dec = "💰 BIG PROFIT / GAP-UP: ખુલતાની સાથે 70% બુક કરો, બાકી 9 EMA પર ટ્રેઇલ કરો!"
-        elif _pnl >= 7 and _cur_sp > _ema9_b:
-            _dec = "🚀 HOLD: 9 EMA ઉપર મજબૂત છે — મોટા ટાર્ગેટ માટે ટ્રેઇલિંગ SL સાથે રાખો."
-        elif _pnl < -12 or _cur_sp < _ema9_b:
-            _dec = "🛑 EXIT NOW (કાઢી નાખો): સપોર્ટ તૂટ્યો છે — Virtual SELL દબાવી બહાર નીકળો."
-        else:
-            _dec = "⏳ WAIT TILL 9:30 AM: સવારની પહેલી 5–15 મિનિટની કેન્ડલ જુઓ."
-
-        st.success(f"📌 **ચાલુ BTST નોંધ:** {_nt['idx']} {_nt['opt']} | ખરીદ ભાવ: ₹{_nt['buy']} | અંદાજિત ભાવ: ₹{_est_p} (**{_pnl}%**)")
-        st.warning(f"**સવારનો નિર્ણય:** {_dec}")
-
-    if st.button("🔴 Virtual SELL (નોંધ પૂરી કરો / કાઢી નાખો)", key="btn_v_sell"):
-        st.session_state.my_btst_note = None
-        st.rerun()
 with _top_sig_box:
         st.subheader("🎯 Exact BUY & SELL Signal (માત્ર 1 પાક્કો ટ્રેડ — CE અથવા PE)")
         _sig_found = False
@@ -704,28 +678,4 @@ with _top_sig_box:
 
         if not _sig_found:
             st.info("⏳ અત્યારે કોઈ Index માં 4/5 પાક્કું BUY સિગ્નલ નથી — સાઈડવેઝ માર્કેટમાં ઉતાવળ ન કરવી.")
-        st.divider()
-    # === 🎯 15m & 30m RSI (60-50-40) + EMA (9, 20, 100) ડબલ કન્ફર્મેશન ===
-st.subheader("🎯 15m & 30m RSI (60-50-40) + EMA (9-20-100) મેચિંગ રડાર")
-
-
-
-r_cols = st.columns(3)
-for idx_r, (nm, disp, ex, sy, tk, stp, oex) in enumerate(idx_list):
-    d15_r = get_angel_rsi_ema(ex, tk, "FIFTEEN_MINUTE")
-    d30_r = get_angel_rsi_ema(ex, tk, "THIRTY_MINUTE")
-    if d15_r and d30_r:
-        p, e9, e20, e100, r15 = d15_r["c"], d15_r["e9"], d15_r["e20"], d15_r["e100"], d15_r["rsi"]
-        r30 = d30_r["rsi"]
-        with r_cols[idx_r % 3]:
-            with st.container(border=True):
-                st.markdown(f"**{disp}** (`{p:,.1f}`)")
-                if r15 > 60 and p > e9 and p > e20:
-                    st.success(f"🟢 **STRONG CE** | 15m RSI: `{r15:.1f}` (>60) & 9/20 EMA ઉપર")
-                elif r15 < 40 and p < e9 and p < e20:
-                    st.error(f"🔴 **STRONG PE** | 15m RSI: `{r15:.1f}` (<40) & 9/20 EMA નીચે")
-                elif 40 <= r15 <= 60:
-                    st.warning(f"🟡 **SIDEWAYS (No Trade)** | 15m RSI: `{r15:.1f}` (40-60 વચ્ચે)")
-                else:
-                    st.info(f"⚪ **WAIT (EMA મેચ નથી)** | 15m RSI: `{r15:.1f}`")
-                st.caption(f"30m RSI: **{r30:.1f}** | 9EMA:`{e9:,.0f}` | 20EMA:`{e20:,.0f}` | 100EMA:`{e100:,.0f}`")
+        
