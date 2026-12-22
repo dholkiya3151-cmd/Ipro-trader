@@ -315,7 +315,7 @@ def get_fno_snapshot():
             continue
     return res
 
-page_sel = st.radio("Select Page:", ["Index 5/5 & Levels", "All F&O, 3:15 BTST & Hero-Zero"], horizontal=True)
+page_sel = "Index 5/5 & Levels"
 
 if page_sel == "Index 5/5 & Levels":
     tf_choice = st.radio("Timeframe:", ["5 Min", "15 Min", "30 Min"], horizontal=True, label_visibility="collapsed")
@@ -449,81 +449,6 @@ if page_sel == "Index 5/5 & Levels":
                     st.info("આજે કોઈ Index ની Expiry નથી.")
             else:
                 st.info("Hero-Zero સિગ્નલ બપોરે 2:45 વાગ્યે લાઈવ થશે.")
-
-elif page_sel == "All F&O, 3:15 BTST & Hero-Zero":
-    fno_snap = get_fno_snapshot()
-    st.subheader("Top 6 Big Move F&O Stocks (Live 5/5 & ગુજરાતી OI)")
-    m_list = []
-    for nm_m, tk_m, ltp_m, cl_m, op_m, hi_m, lo_m in fno_snap:
-        pct_m = ((ltp_m - cl_m) / cl_m) * 100
-        m_list.append((abs(pct_m), nm_m, tk_m, ltp_m, cl_m, op_m, hi_m, lo_m, pct_m))
-    m_list.sort(reverse=True)
-
-    r_s1 = st.columns(4)
-    r_s2 = st.columns(4)
-    s_boxes = [r_s1[0], r_s1[1], r_s1[2], r_s1[3], r_s2[0], r_s2[1], r_s2[2], r_s2[3]]
-    for idx_s, (_, nm_s, tk_s, ltp_s, cl_s, op_s, hi_s, lo_s, pct_s) in enumerate(m_list[:8]):
-        with s_boxes[idx_s]:
-            
- 
-                d15_s = get_tf_data("NSE", tk_s, "FIFTEEN_MINUTE")
-                time.sleep(0.15)
-                d30_s = get_tf_data("NSE", tk_s, "THIRTY_MINUTE")
-                lv_s = {"ltp": ltp_s, "close": cl_s, "open": op_s, "high": hi_s, "low": lo_s}
-                
-                sub_s = master_df[(master_df["exch_seg"] == "NFO") & (master_df["name"] == nm_s) & (master_df["instrumenttype"] == "OPTSTK")]
-                stp_s = 10
-                if not sub_s.empty:
-                    u_st = sorted(sub_s["strike_val"].unique())
-                    if len(u_st) > 1:
-                        stp_s = u_st[1] - u_st[0]
-                ce_sym_s, ce_pr_s, ce_vol_s, ce_oi_s = get_opt_full(nm_s, ltp_s, "CE", stp_s, "OPTSTK", "NFO")
-                pe_sym_s, pe_pr_s, pe_vol_s, pe_oi_s = get_opt_full(nm_s, ltp_s, "PE", stp_s, "OPTSTK", "NFO")
-                ce_s, pe_s = calc_both_scores_5(lv_s, d15_s, ce_oi_s, pe_oi_s)
-                oi_guj_s, _ = get_gujarati_oi_msg(ce_oi_s, pe_oi_s)
-                ot_s = "CE" if ce_s >= pe_s else "PE"
-                m_s = 1 if ot_s == "CE" else -1
-                t15_s = ("🟢BULL" if ltp_s > d15_s["ema9"] else "🔴BEAR") if d15_s else "⏳"
-                t30_s = ("🟢BULL" if ltp_s > d30_s["ema9"] else "🔴BEAR") if d30_s else "⏳"
-                st.subheader(f"{nm_s} {ltp_s:,.1f} ({pct_s:+.2f}%)")
-                st.caption(f"15m: {t15_s} | 30m: {t30_s}")
-                st.caption(oi_guj_s)
-                sc1, sc2 = st.columns(2)
-                with sc1:
-                    st.success(f"**CE {ce_s}/5**\n\n@ {ce_pr_s:.1f}")
-                with sc2:
-                    st.error(f"**PE {pe_s}/5**\n\n@ {pe_pr_s:.1f}")
-                with st.expander("4 Targets & Vol/OI"):
-                    st.write(f"{ot_s} Spot T1:{round(ltp_s + m_s*ltp_s*0.01, 1)} | T2:{round(ltp_s + m_s*ltp_s*0.02, 1)} | T3:{round(ltp_s + m_s*ltp_s*0.03, 1)} | T4:{round(ltp_s + m_s*ltp_s*0.04, 1)} | SL:{round(ltp_s - m_s*ltp_s*0.01, 1)}")
-                    st.write(f"CE V:{ce_vol_s:,} | CE OI:{ce_oi_s:,}")
-                    st.write(f"PE V:{pe_vol_s:,} | PE OI:{pe_oi_s:,}")
-                    st.info(oi_guj_s)
-
-                for sc_v, s_s, s_p, s_ot in [(ce_s, ce_sym_s, ce_pr_s, "CE"), (pe_s, pe_sym_s, pe_pr_s, "PE")]:
-                    if sc_v >= 4 and s_p > 0:
-                        auto_watchlist.append((sc_v, "STOCK", s_s, s_ot, s_p, oi_guj_s))
-
-    st.divider()
-    if ist_now.hour < 15:
-        st.warning("નોંધ: સાચા BTST Signal બપોરે 3:00 PM પછી જ ગણવા (અત્યારે Live Trend બતાવે છે).")
-
-    st.subheader(f"All {len(fno_eq_df)} F&O Stocks Top Movers (4 Targets)")
-    movers, btst = [], []
-    for nm, tk_s, ltp, cl, op, hi, lo in fno_snap:
-        pct = ((ltp - cl) / cl) * 100
-        sc, ot = calc_score({"ltp": ltp, "open": op, "high": hi, "low": lo, "close": cl})
-        movers.append((abs(pct), nm, ltp, ot, sc, pct))
-        pos = (ltp - lo) / (hi - lo)
-        if (ot == "CE" and pos >= 0.85 and pct >= 1.2) or (ot == "PE" and pos <= 0.15 and pct <= -1.2):
-            btst.append((abs(pct), nm, ltp, ot, sc, pct))
-    movers.sort(reverse=True)
-    btst.sort(reverse=True)
-    scols = st.columns(2)
-    for i, (_, nm, sp, ot, sc, pct) in enumerate(movers[:6]):
-        sym, op = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
-        if op > 0:
-            with scols[i % 2]:
-                st.success(f"**{sym}** (Spot: Rs.{sp}) | Move: {pct:+.2f}% | Entry: Rs.{op:.2f}\n\n🎯 T1: {round(op*1.2,2)} | T2: {round(op*1.4,2)} | T3: {round(op*1.6,2)} | T4: {round(op*1.8,2)} | 🛑 SL: {round(op*0.8,2)}")
 
 
 with watchlist_placeholder.container():
