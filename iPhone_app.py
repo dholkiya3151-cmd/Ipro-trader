@@ -105,7 +105,8 @@ def get_tf_data(exch, tok, tf_code="FIVE_MINUTE"):
     except Exception:
         pass
     return None
-    def get_angel_rsi_ema(exch, tok, tf_code):
+    # RSI + EMA Helper Function
+def get_angel_rsi_ema(exch, tok, tf_code):
     if not smart_api:
         return None
     try:
