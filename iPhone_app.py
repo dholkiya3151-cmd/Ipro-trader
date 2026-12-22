@@ -610,7 +610,7 @@ else:
         st.session_state.my_btst_note = None
         st.rerun()
 with _top_sig_box:
-        st.subheader("🎯 Exact BUY & SELL Signal (લાઈવ એન્ટ્રી અને એક્ઝિટ લેવલ)")
+        st.subheader("🎯 Exact BUY & SELL Signal (માત્ર 1 પાક્કો ટ્રેડ — CE અથવા PE)")
         _sig_found = False
         _bs_cols = st.columns(2)
         _col_i = 0
@@ -622,28 +622,44 @@ with _top_sig_box:
                 _pe_s, _pe_p, _pe_v, _pe_o = get_opt_full(_nm, _ltp, "PE", _stp_v, "OPTIDX", _oex_v)
                 _csc, _psc = calc_both_scores_5(_lv, _mtf, _ce_o, _pe_o, _ce_v, _pe_v)
 
-                for _sc, _sym, _pr, _ot in [(_csc, _ce_s, _ce_p, "CE"), (_psc, _pe_s, _pe_p, "PE")]:
-                    if _sc >= 3 and _pr > 0:
-                        _sig_found = True
-                        _tag = "⚡ EARLY ALERT" if _sc == 3 else "🔥 STRONG BUY"
-                        _sl_pr = round(_pr * 0.85, 1)
-                        _t1_pr = round(_pr * 1.08, 1)
-                        _t2_pr = round(_pr * 1.18, 1)
-                        _t3_pr = round(_pr * 1.35, 1)
-                        with _bs_cols[_col_i % 2]:
-                            if _ot == "CE":
-                                st.success(
-                                    f"🟢 **{_tag} ({_disp} — {_sc}/5)**\n\n"
-                                    f"📌 ઓપ્શન: **{_sym}** | 🛒 **BUY:** **₹{_pr:.1f}**\n\n"
-                                    f"🛑 **SL:** **₹{_sl_pr}** | 💰 **SELL:** **₹{_t1_pr}** / **₹{_t2_pr}** / **₹{_t3_pr}+**"
-                                )
-                            else:
-                                st.error(
-                                    f"🔴 **{_tag} ({_disp} — {_sc}/5)**\n\n"
-                                    f"📌 ઓપ્શન: **{_sym}** | 🛒 **BUY:** **₹{_pr:.1f}**\n\n"
-                                    f"🛑 **SL:** **₹{_sl_pr}** | 💰 **SELL:** **₹{_t1_pr}** / **₹{_t2_pr}** / **₹{_t3_pr}+**"
-                                )
-                        _col_i += 1
+                _pick = None
+                if _csc >= 4 and _csc > _psc and _ce_p > 0.5:
+                    _pick = (_csc, _ce_s, _ce_p, "CE")
+                elif _psc >= 4 and _psc > _csc and _pe_p > 0.5:
+                    _pick = (_psc, _pe_s, _pe_p, "PE")
+
+                if _pick:
+                    _sc, _sym, _pr, _ot = _pick
+                    _sig_found = True
+                    _sl_pr = round(_pr * 0.85, 1)
+                    _t1_pr = round(_pr * 1.07, 1)
+                    _t2_pr = round(_pr * 1.16, 1)
+                    _t3_pr = round(_pr * 1.30, 1)
+                    with _bs_cols[_col_i % 2]:
+                        if _ot == "CE":
+                            st.success(
+                                f"🟢 **BUY CE ({_disp} — {_sc}/5 પાક્કું)**\n\n"
+                                f"📌 ઓપ્શન: **{_sym}**\n\n"
+                                f"🛒 **BUY ભાવ:** **₹{_pr:.1f}** | 🛑 **SL:** **₹{_sl_pr}**\n\n"
+                                f"💰 **SELL (Target):** **₹{_t1_pr}** (7% બુક) | **₹{_t2_pr}** | **₹{_t3_pr}+**"
+                            )
+                        else:
+                            st.error(
+                                f"🔴 **BUY PE ({_disp} — {_sc}/5 પાક્કું)**\n\n"
+                                f"📌 ઓપ્શન: **{_sym}**\n\n"
+                                f"🛒 **BUY ભાવ:** **₹{_pr:.1f}** | 🛑 **SL:** **₹{_sl_pr}**\n\n"
+                                f"💰 **SELL (Target):** **₹{_t1_pr}** (7% બુક) | **₹{_t2_pr}** | **₹{_t3_pr}+**"
+                            )
+                    _col_i += 1
+                elif _csc == _psc and _csc >= 3:
+                    _sig_found = True
+                    with _bs_cols[_col_i % 2]:
+                        st.warning(
+                            f"⚠️ **SELL / EXIT ALERT ({_disp})**\n\n"
+                            f"🔄 બજાર અહીં અટવાયું (Sideways — CE {_csc}/5 vs PE {_psc}/5). જૂનો નફો **SELL (Book)** કરીને બહાર નીકળો, નવી એન્ટ્રી ટાળો."
+                        )
+                    _col_i += 1
+
         if not _sig_found:
-            st.info("⏳ અત્યારે કોઈ Index માં 3/5 કે 4/5 સિગ્નલ નથી — સાઈડવેઝ માર્કેટમાં ઉતાવળ ન કરવી.")
+            st.info("⏳ અત્યારે કોઈ Index માં 4/5 પાક્કું BUY સિગ્નલ નથી — સાઈડવેઝ માર્કેટમાં ઉતાવળ ન કરવી.")
         st.divider()
