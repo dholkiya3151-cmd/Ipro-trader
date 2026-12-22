@@ -134,6 +134,7 @@ def get_market_news_signal():
 
 def get_opt_full(name, spot, ot, step=None, itype="OPTIDX", oex="NFO"):
     today = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize()
+    if datetime.now(pytz.timezone("Asia/Kolkata")).hour >= 14: today += pd.Timedelta(days=1)
     if not master_df.empty:
         sub = master_df[
             (master_df["exch_seg"] == oex) &
