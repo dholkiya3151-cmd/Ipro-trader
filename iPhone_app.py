@@ -105,6 +105,35 @@ def get_tf_data(exch, tok, tf_code="FIVE_MINUTE"):
     except Exception:
         pass
     return None
+    def get_angel_rsi_ema(exch, tok, tf_code):
+    if not smart_api:
+        return None
+    try:
+        now = datetime.now(pytz.timezone("Asia/Kolkata"))
+        frm = (now - timedelta(days=10)).strftime("%Y-%m-%d 09:15")
+        to = now.strftime("%Y-%m-%d %H:%M")
+        r = smart_api.getCandleData({
+            "exchange": exch, "symboltoken": tok, "interval": tf_code,
+            "fromdate": frm, "todate": to
+        })
+        if r and r.get("status") and r.get("data") and len(r["data"]) >= 20:
+            df = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
+            df["e9"] = df["c"].ewm(span=9, adjust=False).mean()
+            df["e20"] = df["c"].ewm(span=20, adjust=False).mean()
+            df["e100"] = df["c"].ewm(span=100, adjust=False).mean()
+            delta = df["c"].diff()
+            gain = delta.where(delta > 0, 0).rolling(14).mean()
+            loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+            df["rsi"] = 100 - (100 / (1 + (gain / loss)))
+            last = df.iloc[-1]
+            return {
+                "c": float(last["c"]), "e9": float(last["e9"]),
+                "e20": float(last["e20"]), "e100": float(last["e100"]),
+                "rsi": float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+            }
+    except Exception:
+        pass
+    return None
 
 @st.cache_data(ttl=300)
 def get_market_news_signal():
@@ -440,22 +469,31 @@ if page_sel == "Index 5/5 & Levels":
     
     with all_boxes[6]:
         with st.container(border=True):
-            st.subheader("3:15 BTST")
+            st.subheader("3:15 BTST (30m + 1h)")
             if ist_now.hour == 15 and ist_now.minute >= 0:
                 btst_found = False
                 for nm, disp, ex, sy, tk, stp, oex in idx_list:
                     if nm in spots:
                         ltp, stp_v, oex_v, lv = spots[nm]
-                        sc, ot = calc_score(lv)
-                        if sc >= 4:
-                            sym, pr = get_opt(nm, round(ltp / stp_v) * stp_v, ot, oex_v)
-                            if pr > 0:
-                                st.success(f"**{disp} {ot}** | @{pr:.1f} | {sc}/5")
-                                btst_found = True
+                        d30_b = get_angel_rsi_ema(ex, tk, "THIRTY_MINUTE")
+                        d1h_b = get_angel_rsi_ema(ex, tk, "ONE_HOUR")
+                        if d30_b and d1h_b:
+                            r30, e9_30, e20_30 = d30_b["rsi"], d30_b["e9"], d30_b["e20"]
+                            r1h, e9_1h, e20_1h = d1h_b["rsi"], d1h_b["e9"], d1h_b["e20"]
+                            if r30 > 55 and r1h > 55 and ltp > e9_30 and ltp > e20_1h:
+                                sym, pr = get_opt(nm, round(ltp / stp_v) * stp_v, "CE", stp_v, "OPTIDX", oex_v)
+                                if pr > 0:
+                                    st.success(f"🟢 **{disp} CE** | @{pr:.1f} | 30m:{r30:.0f} | 1h:{r1h:.0f}")
+                                    btst_found = True
+                            elif r30 < 45 and r1h < 45 and ltp < e9_30 and ltp < e20_1h:
+                                sym, pr = get_opt(nm, round(ltp / stp_v) * stp_v, "PE", stp_v, "OPTIDX", oex_v)
+                                if pr > 0:
+                                    st.error(f"🔴 **{disp} PE** | @{pr:.1f} | 30m:{r30:.0f} | 1h:{r1h:.0f}")
+                                    btst_found = True
                 if not btst_found:
-                    st.write("કોઈ મજબૂત (4/5+) BTST સેટઅપ નથી.")
+                    st.write("કોઈ મજબૂત (30m + 1h) BTST સેટઅપ નથી.")
             else:
-                st.info("3:15 BTST સિગ્નલ બપોરે 3:00 થી 3:30 વાગ્યે લાઈવ થશે.")
+                st.info("3:15 BTST (30m+1h) સિગ્નલ બપોરે 3:00 પછી લાઈવ થશે.")
 
     with all_boxes[7]:
         with st.container(border=True):
@@ -669,35 +707,7 @@ with _top_sig_box:
     # === 🎯 15m & 30m RSI (60-50-40) + EMA (9, 20, 100) ડબલ કન્ફર્મેશન ===
 st.subheader("🎯 15m & 30m RSI (60-50-40) + EMA (9-20-100) મેચિંગ રડાર")
 
-def get_angel_rsi_ema(exch, tok, tf_code):
-    if not smart_api:
-        return None
-    try:
-        now = datetime.now(pytz.timezone("Asia/Kolkata"))
-        frm = (now - timedelta(days=10)).strftime("%Y-%m-%d 09:15")
-        to = now.strftime("%Y-%m-%d %H:%M")
-        r = smart_api.getCandleData({
-            "exchange": exch, "symboltoken": tok, "interval": tf_code,
-            "fromdate": frm, "todate": to
-        })
-        if r and r.get("status") and r.get("data") and len(r["data"]) >= 20:
-            df = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
-            df["e9"] = df["c"].ewm(span=9, adjust=False).mean()
-            df["e20"] = df["c"].ewm(span=20, adjust=False).mean()
-            df["e100"] = df["c"].ewm(span=100, adjust=False).mean()
-            delta = df["c"].diff()
-            gain = delta.where(delta > 0, 0).rolling(14).mean()
-            loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
-            df["rsi"] = 100 - (100 / (1 + (gain / loss)))
-            last = df.iloc[-1]
-            return {
-                "c": float(last["c"]), "e9": float(last["e9"]),
-                "e20": float(last["e20"]), "e100": float(last["e100"]),
-                "rsi": float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
-            }
-    except Exception:
-        pass
-    return None
+
 
 r_cols = st.columns(3)
 for idx_r, (nm, disp, ex, sy, tk, stp, oex) in enumerate(idx_list):
