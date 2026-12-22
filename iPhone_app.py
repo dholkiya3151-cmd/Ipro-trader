@@ -442,9 +442,9 @@ if page_sel == "Index 5/5 & Levels":
                         if rz and str(rz[3].date()) == str(ist_now.date()):
                             hz_found = True
                             if sc >= 3:
-                                st.success(f"**{disp} {rz[1]} {ot}** | @{rz[2]:.1f} | {sc}/5")
+                                st.success(f"**{disp} {rz[0]} {ot}** | @{rz[1]:.1f} | {sc}/5")
                             else:
-                                st.warning(f"**{disp} {rz[1]} {ot}** | @{rz[2]:.1f} | {sc}/5")
+                                st.warning(f"**{disp} {rz[0]} {ot}** | @{rz[1]:.1f} | {sc}/5")
                 if not hz_found:
                     st.info("આજે કોઈ Index ની Expiry નથી.")
             else:
