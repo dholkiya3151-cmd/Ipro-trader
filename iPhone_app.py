@@ -666,3 +666,55 @@ with _top_sig_box:
         if not _sig_found:
             st.info("⏳ અત્યારે કોઈ Index માં 4/5 પાક્કું BUY સિગ્નલ નથી — સાઈડવેઝ માર્કેટમાં ઉતાવળ ન કરવી.")
         st.divider()
+    # === 🎯 15m & 30m RSI (60-50-40) + EMA (9, 20, 100) ડબલ કન્ફર્મેશન ===
+st.subheader("🎯 15m & 30m RSI (60-50-40) + EMA (9-20-100) મેચિંગ રડાર")
+
+def get_angel_rsi_ema(exch, tok, tf_code):
+    if not smart_api:
+        return None
+    try:
+        now = datetime.now(pytz.timezone("Asia/Kolkata"))
+        frm = (now - timedelta(days=10)).strftime("%Y-%m-%d 09:15")
+        to = now.strftime("%Y-%m-%d %H:%M")
+        r = smart_api.getCandleData({
+            "exchange": exch, "symboltoken": tok, "interval": tf_code,
+            "fromdate": frm, "todate": to
+        })
+        if r and r.get("status") and r.get("data") and len(r["data"]) >= 20:
+            df = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
+            df["e9"] = df["c"].ewm(span=9, adjust=False).mean()
+            df["e20"] = df["c"].ewm(span=20, adjust=False).mean()
+            df["e100"] = df["c"].ewm(span=100, adjust=False).mean()
+            delta = df["c"].diff()
+            gain = delta.where(delta > 0, 0).rolling(14).mean()
+            loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+            df["rsi"] = 100 - (100 / (1 + (gain / loss)))
+            last = df.iloc[-1]
+            return {
+                "c": float(last["c"]), "e9": float(last["e9"]),
+                "e20": float(last["e20"]), "e100": float(last["e100"]),
+                "rsi": float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+            }
+    except Exception:
+        pass
+    return None
+
+r_cols = st.columns(3)
+for idx_r, (nm, disp, ex, sy, tk, stp, oex) in enumerate(idx_list):
+    d15_r = get_angel_rsi_ema(ex, tk, "FIFTEEN_MINUTE")
+    d30_r = get_angel_rsi_ema(ex, tk, "THIRTY_MINUTE")
+    if d15_r and d30_r:
+        p, e9, e20, e100, r15 = d15_r["c"], d15_r["e9"], d15_r["e20"], d15_r["e100"], d15_r["rsi"]
+        r30 = d30_r["rsi"]
+        with r_cols[idx_r % 3]:
+            with st.container(border=True):
+                st.markdown(f"**{disp}** (`{p:,.1f}`)")
+                if r15 > 60 and p > e9 and p > e20:
+                    st.success(f"🟢 **STRONG CE** | 15m RSI: `{r15:.1f}` (>60) & 9/20 EMA ઉપર")
+                elif r15 < 40 and p < e9 and p < e20:
+                    st.error(f"🔴 **STRONG PE** | 15m RSI: `{r15:.1f}` (<40) & 9/20 EMA નીચે")
+                elif 40 <= r15 <= 60:
+                    st.warning(f"🟡 **SIDEWAYS (No Trade)** | 15m RSI: `{r15:.1f}` (40-60 વચ્ચે)")
+                else:
+                    st.info(f"⚪ **WAIT (EMA મેચ નથી)** | 15m RSI: `{r15:.1f}`")
+                st.caption(f"30m RSI: **{r30:.1f}** | 9EMA:`{e9:,.0f}` | 20EMA:`{e20:,.0f}` | 100EMA:`{e100:,.0f}`")
