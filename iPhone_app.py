@@ -504,7 +504,7 @@ if page_sel == "Index 5/5 & Levels":
     
     with all_boxes[6]:
         with st.container(border=True):
-            st.subheader("3:15 BTST (30m + 1h)")
+            st.subheader("3:15 BTST (Index + F&O Gap-Up)")
             if ist_now.hour == 15 and ist_now.minute >= 0:
                 btst_found = False
                 for nm, disp, ex, sy, tk, stp, oex in idx_list:
@@ -515,20 +515,35 @@ if page_sel == "Index 5/5 & Levels":
                         if d30_b and d1h_b:
                             r30, e9_30, e20_30 = d30_b["rsi"], d30_b["e9"], d30_b["e20"]
                             r1h, e9_1h, e20_1h = d1h_b["rsi"], d1h_b["e9"], d1h_b["e20"]
-                            if r30 > 55 and r1h > 55 and ltp > e9_30 and ltp > e20_1h:
-                                sym, pr = get_opt(nm, round(ltp / stp_v) * stp_v, "CE", stp_v, "OPTIDX", oex_v)
+                            if r30 > 55 and r1h > 55 and ltp > e9_30 and ltp > e9_1h:
+                                sym, pr = get_opt(nm, ltp, "CE", stp, "OPTIDX", oex)
                                 if pr > 0:
-                                    st.success(f"🟢 **{disp} CE** | @{pr:.1f} | 30m:{r30:.0f} | 1h:{r1h:.0f}")
+                                    st.success(f"🟢 **BTST {sym}** | @ Rs.{pr:.1f} | SL:{round(pr*0.85,1)} | T1:{round(pr*1.25,1)}")
                                     btst_found = True
-                            elif r30 < 45 and r1h < 45 and ltp < e9_30 and ltp < e20_1h:
-                                sym, pr = get_opt(nm, round(ltp / stp_v) * stp_v, "PE", stp_v, "OPTIDX", oex_v)
+                            elif r30 < 45 and r1h < 45 and ltp < e9_30 and ltp < e9_1h:
+                                sym, pr = get_opt(nm, ltp, "PE", stp, "OPTIDX", oex)
                                 if pr > 0:
-                                    st.error(f"🔴 **{disp} PE** | @{pr:.1f} | 30m:{r30:.0f} | 1h:{r1h:.0f}")
+                                    st.error(f"🔴 **BTST {sym}** | @ Rs.{pr:.1f} | SL:{round(pr*0.85,1)} | T1:{round(pr*1.25,1)}")
                                     btst_found = True
+                stk_btst = []
+                for nm, tk_s, ltp, cl, op, hi, lo in fno_snap:
+                    pct = ((ltp - cl) / cl) * 100
+                    pos = (ltp - lo) / (hi - lo) if (hi - lo) > 0 else 0.5
+                    if 1.5 <= pct <= 6.5 and pos >= 0.88:
+                        stk_btst.append((pct + pos * 5, nm, ltp, "CE", pct))
+                    elif -6.5 <= pct <= -1.5 and pos <= 0.12:
+                        stk_btst.append((abs(pct) + (1 - pos) * 5, nm, ltp, "PE", pct))
+                stk_btst.sort(reverse=True)
+                for _, nm, sp, ot, pct in stk_btst[:3]:
+                    sym, pr = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
+                    if pr > 0:
+                        msg_b = f"🚀 **F&O BTST: {sym}** ({pct:+.1f}%) | **@ Rs.{pr:.1f}** | SL:{round(pr*0.85,1)} | T1:{round(pr*1.25,1)}"
+                        st.success(msg_b) if ot == "CE" else st.error(msg_b)
+                        btst_found = True
                 if not btst_found:
-                    st.write("કોઈ મજબૂત (30m + 1h) BTST સેટઅપ નથી.")
+                    st.write("કોઈ મજબૂત (30m + 1h / F&O High) BTST સેટઅપ નથી.")
             else:
-                st.info("3:15 BTST (30m+1h) સિગ્નલ બપોરે 3:00 પછી લાઈવ થશે.")
+                st.info("3:15 BTST (Index + F&O) સિગ્નલ બપોરે 3:00 પછી લાઈવ થશે.")
 
     with all_boxes[7]:
         with st.container(border=True):
@@ -690,3 +705,38 @@ with _top_sig_box:
         if not _sig_found:
             st.info("⏳ અત્યારે કોઈ Index માં 4/5 પાક્કું BUY સિગ્નલ નથી — સાઈડવેઝ માર્કેટમાં ઉતાવળ ન કરવી.")
         
+# === 📅 MONTHLY EXPIRY (છેલ્લા 3 ટ્રેડિંગ દિવસ) — F&O શેર્સ BIG MOVE RADAR ===
+st.divider()
+with st.container(border=True):
+    st.subheader("📅 Monthly Expiry (છેલ્લા 3 દિવસ) — F&O શેર્સ Big Move (CE / PE)")
+    _m_exp_dt = None
+    if not master_df.empty:
+        _opt_exps = master_df[(master_df["exch_seg"] == "NFO") & (master_df["instrumenttype"] == "OPTSTK") & (master_df["exp_dt"] >= pd.Timestamp(ist_now.date()))]["exp_dt"]
+        if not _opt_exps.empty:
+            _m_exp_dt = _opt_exps.min().date()
+
+    if _m_exp_dt:
+        _days_left = (_m_exp_dt - ist_now.date()).days
+        if 0 <= _days_left <= 5:
+            st.success(f"🔥 **Monthly Expiry Active ({_m_exp_dt.strftime('%d %b')})** — છેલ્લા 3 ટ્રેડિંગ દિવસ શરૂ! (ઓછા પ્રીમિયમમાં મોટી મોમેન્ટ)")
+            _exp_hits = []
+            for nm, tk_s, ltp, cl, op, hi, lo in fno_snap:
+                _pct = ((ltp - cl) / cl) * 100
+                _pos = (ltp - lo) / (hi - lo) if (hi - lo) > 0 else 0.5
+                if _pct >= 1.5 and _pos >= 0.80:
+                    _exp_hits.append((_pct, nm, ltp, "CE"))
+                elif _pct <= -1.5 and _pos <= 0.20:
+                    _exp_hits.append((abs(_pct), nm, ltp, "PE"))
+            _exp_hits.sort(reverse=True)
+            if _exp_hits:
+                for _p_val, nm, sp, ot in _exp_hits[:5]:
+                    sym, pr = get_opt(nm, sp, ot, None, "OPTSTK", "NFO")
+                    if pr > 0:
+                        _msg = f"**{sym}** | Spot: `{sp:.1f}` ({'+' if ot=='CE' else '-'}{_p_val:.1f}%) | **Entry: Rs.{pr:.1f}** | SL: `{round(pr*0.85,1)}` | Target: `{round(pr*1.25,1)} / {round(pr*1.5,1)}`"
+                        st.success(_msg) if ot == "CE" else st.error(_msg)
+            else:
+                st.info("⏳ અત્યારે કોઈ F&O શેરમાં 1.5%+ બ્રેકઆઉટ/બ્રેકડાઉન નથી, સ્કેનિંગ ચાલુ છે...")
+        else:
+            st.info(f"⏳ આગામી Monthly Expiry **{_m_exp_dt.strftime('%d %b')}** ના રોજ છે (હજુ {_days_left} દિવસ બાકી). એક્સપાયરીના છેલ્લા 3 ટ્રેડિંગ દિવસમાં આ રડાર ઓટોમેટિક લાઈવ થશે.")
+    else:
+        st.info("⏳ Monthly Expiry ડેટા લોડ થઈ રહ્યો છે...")
