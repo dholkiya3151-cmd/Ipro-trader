@@ -264,11 +264,11 @@ def find_hz(name, spot, ot, step, oex):
     # Live India & World Market RSS URLs Override
 @st.cache_data(ttl=300)
 def get_live_news_radar():
-    bull_words = ["surge", "rally", "jump", "gain", "bull", "soar", "high", "buy", "inflow", "rate cut", "positive", "record", "up", "green"]
-    bear_words = ["crash", "fall", "drop", "plunge", "bear", "slump", "low", "sell", "outflow", "rate hike", "war", "inflation", "down", "weak", "red"]
+    bull_words = ["surge", "rally", "jump", "gain", "bull", "soar", "high", "buy", "inflow", "rate cut", "positive", "record", "up", "green", "તેજી", "ઉછાળો", "વધારો", "મજબૂત", "ખરીદી", "રેકોર્ડ"]
+    bear_words = ["crash", "fall", "drop", "plunge", "bear", "slump", "low", "sell", "outflow", "rate hike", "war", "inflation", "down", "weak", "red", "મંદી", "ઘટાડો", "કડાકો", "વેચવાલી", "નબળું", "તુટ્યું"]
     urls = [
-        "https://" + "news." + "google." + "com/rss/search?q=Nifty+Sensex+India&hl=en-IN&gl=IN&ceid=IN:en",
-        "https://" + "news." + "google." + "com/rss/search?q=Stock+Market+Global&hl=en-IN&gl=IN&ceid=IN:en"
+        "https://" + "news." + "google." + "com/rss/search?q=%E0%AA%B6%E0%AB%87%E0%AA%B0%E0%AA%AC%E0%AA%9C%E0%AA%BE%E0%AA%B0+%E0%AA%A8%E0%AA%BF%E0%AA%AB%E0%AB%8D%E0%AA%9F%E0%AB%80+%E0%AA%B8%E0%AB%87%E0%AA%A8%E0%AB%8D%E0%AA%B8%E0%AB%87%E0%AA%95%E0%AB%8D%E0%AA%B8&hl=gu&gl=IN&ceid=IN:gu",
+        "https://" + "news." + "google." + "com/rss/headlines/section/topic/BUSINESS?hl=gu&gl=IN&ceid=IN:gu"
     ]
     headlines = []
     b_sc, s_sc = 0, 0
@@ -409,6 +409,17 @@ if page_sel == "Index 5/5 & Levels":
         ("FINNIFTY", "FINNIFTY", "NSE", "Nifty Fin Service", "99926037", 50, "NFO"),
         ("MIDCPNIFTY", "MIDCAP", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO"),
     ]
+    import calendar
+    def _is_last_week(nm):
+        if nm in ["NIFTY", "SENSEX"]:
+            return True
+        _td = ist_now.date()
+        _ld = calendar.monthrange(_td.year, _td.month)[1]
+        _ld_dt = datetime(_td.year, _td.month, _ld).date()
+        _exp = _ld_dt - timedelta(days=(_ld_dt.weekday() - 3) % 7)
+        return 0 <= (_exp - _td).days <= 7
+
+    idx_list = [x for x in idx_list if _is_last_week(x[0])]
     _top_sig_box = st.container()
     row1 = st.columns(4)
     row2 = st.columns(4)
