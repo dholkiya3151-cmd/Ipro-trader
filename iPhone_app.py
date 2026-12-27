@@ -426,7 +426,10 @@ ist_now = datetime.now(pytz.timezone("Asia/Kolkata"))
 st.header(f"iPro Trader 5/5 Option Radar ({ist_now.strftime('%H:%M:%S')})")
 vix_d = get_ltp("NSE", "INDIA VIX", "26017")
 vix_txt = f" | India VIX: {vix_d['ltp']:.2f} ({vix_d['ltp']-vix_d['close']:+.2f})" if vix_d else ""
-st.write(f"Angel One Live | {len(fno_eq_df)} F&O Stocks Radar{vix_txt}") if smart_api else st.error(api_status)
+if smart_api:
+    st.success(f"🟢 Angel One Live | {len(fno_eq_df)} F&O Stocks Radar{vix_txt}")
+else:
+    st.warning("⚠️ Angel One Offline (Backup Mode Active)")
 if vix_d:
     _vix_chg = vix_d["ltp"] - vix_d["close"]
     _n50 = get_ltp("NSE", "Nifty 50", "99926000")
