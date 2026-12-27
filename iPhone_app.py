@@ -462,6 +462,25 @@ top_idx_list = [
     ("FINNIFTY", "Fin Nifty", "NSE", "Nifty Fin Service", "99926037"),
     ("MIDCPNIFTY", "Midcap Nifty", "NSE", "NIFTY MID SELECT", "99926074")
 ]
+# === 🔊 VOICE ALERT (કંઈ પણ ડિલીટ કર્યા વગર ઉમેરો) ===
+import streamlit.components.v1 as components
+
+if "last_voice" not in st.session_state:
+    st.session_state["last_voice"] = ""
+
+voice_on = st.toggle("🔊 Voice Alert (iPhone Audio)", value=True)
+
+def speak_alert(msg_text):
+    if voice_on and st.session_state["last_voice"] != msg_text:
+        st.session_state["last_voice"] = msg_text
+        components.html(f"""
+        <script>
+        var u = new SpeechSynthesisUtterance("{msg_text}");
+        u.lang = "hi-IN";
+        u.rate = 1.0;
+        window.speechSynthesis.speak(u);
+        </script>
+        """, height=0)
 r_cols = st.columns(3)
 for idx_r, (nm, disp, ex, sy, tk) in enumerate(top_idx_list):
     d15_r = get_angel_rsi_ema(ex, tk, "FIFTEEN_MINUTE")
@@ -476,8 +495,10 @@ for idx_r, (nm, disp, ex, sy, tk) in enumerate(top_idx_list):
                 st.success(f"🟢 **SUP:** {d15_r['sup_box']}")
                 if r15 > 60 and p > e9 and p > e20:
                     st.caption(f"🚀 STRONG CE | 30m: {r30:.0f}")
+                    speak_alert(f"{disp} Strong Call Breakout")
                 elif r15 < 40 and p < e9 and p < e20:
                     st.caption(f"🔻 STRONG PE | 30m: {r30:.0f}")
+                    speak_alert(f"{disp} Strong Put Breakdown")
                 elif 40 <= r15 <= 60:
                     st.caption(f"⚠️ SIDEWAYS | 30m: {r30:.0f}")
                 else:
