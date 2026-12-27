@@ -504,6 +504,66 @@ for idx_r, (nm, disp, ex, sy, tk) in enumerate(top_idx_list):
                 else:
                     st.caption(f"⏳ WAIT | 30m: {r30:.0f}")
 st.divider()
+# === 🚀 DYNAMIC FULL-MOVE SWING RADAR (600 થી 2600+ PTS પૂરી મૂવમેન્ટ) ===
+try:
+    s_df = yf.download("^NSEI", period="1y", interval="1d", progress=False)
+    if not s_df.empty:
+        if isinstance(s_df.columns, pd.MultiIndex):
+            s_df.columns = s_df.columns.get_level_values(0)
+        
+        c_df = s_df.iloc[:-1].copy()
+        c_df["EMA9"] = c_df["Close"].ewm(span=9, adjust=False).mean()
+        c_df["EMA20"] = c_df["Close"].ewm(span=20, adjust=False).mean()
+        c_df["EMA100"] = c_df["Close"].ewm(span=100, adjust=False).mean()
+        
+        # Wilder's Daily RSI
+        d_delta = c_df["Close"].diff()
+        d_gain = d_delta.clip(lower=0).ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        d_loss = (-1 * d_delta.clip(upper=0)).ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        c_df["RSI"] = 100 - (100 / (1 + (d_gain / d_loss)))
+        
+        cur_p = float(c_df["Close"].iloc[-1])
+        e9, e20, e100 = float(c_df["EMA9"].iloc[-1]), float(c_df["EMA20"].iloc[-1]), float(c_df["EMA100"].iloc[-1])
+        rsi_d = float(c_df["RSI"].iloc[-1])
+        
+        # Monthly Pivot Points (R1, R2, R3 અને S1, S2, S3)
+        m_high = float(c_df["High"].tail(22).max())
+        m_low = float(c_df["Low"].tail(22).min())
+        m_close = float(c_df["Close"].iloc[-1])
+        pp = (m_high + m_low + m_close) / 3
+        r1, r2, r3 = (2 * pp) - m_low, pp + (m_high - m_low), m_high + 2 * (pp - m_low)
+        s1, s2, s3 = (2 * pp) - m_high, pp - (m_high - m_low), m_low - 2 * (m_high - pp)
+        
+        # 1 વર્ષનો મોટો Swing High અને Swing Low (2000-2600+ પોઈન્ટની પૂરી રેન્જ માટે)
+        yr_high = float(c_df["High"].max())
+        yr_low = float(c_df["Low"].min())
+
+        with st.container(border=True):
+            st.subheader("🚀 Dynamic Full-Move Swing Radar (પૂરી મૂવમેન્ટ)")
+            if cur_p > e20 and cur_p > e100 and rsi_d > 55:
+                full_upside = max(r3, yr_high) - cur_p
+                st.success(
+                    f"📈 **FULL BULLISH TREND (20 & 100 EMA ઉપર | Daily RSI: {rsi_d:.1f})**\n"
+                    f"• **ક્રમશઃ ટાર્ગેટ (Pivots):** R1: `{r1:.0f}` ➔ R2: `{r2:.0f}` ➔ R3: `{r3:.0f}`\n"
+                    f"• **પૂરી સંભવિત મૂવમેન્ટ (Full Rally):** ઉપરમાં `{max(r3, yr_high):.0f}` સુધી (**+{full_upside:.0f} પોઈન્ટ**ની પૂરી જગ્યા!)\n"
+                    f"• **ટ્રેન્ડ હોલ્ડ નિયમ:** જ્યાં સુધી Daily 20 EMA (`{e20:.0f}`) ના તૂટે ત્યાં સુધી પૂરી રેલી રાઈડ કરો."
+                )
+            elif cur_p < e20 and rsi_d < 45:
+                full_downside = cur_p - min(s3, yr_low)
+                st.error(
+                    f"📉 **FULL BEARISH TREND (Daily 20 EMA નીચે | Daily RSI: {rsi_d:.1f})**\n"
+                    f"• **ક્રમશઃ ટાર્ગેટ (Pivots):** S1: `{s1:.0f}` ➔ S2: `{s2:.0f}` ➔ S3: `{s3:.0f}`\n"
+                    f"• **પૂરી સંભવિત મૂવમેન્ટ (Full Fall):** નીચેમાં `{min(s3, yr_low):.0f}` સુધી (**-{full_downside:.0f} પોઈન્ટ**ની પૂરી જગ્યા!)\n"
+                    f"• **ટ્રેન્ડ હોલ્ડ નિયમ:** જ્યાં સુધી Daily 20 EMA (`{e20:.0f}`) ઉપર બંધ ના થાય ત્યાં સુધી મંદી ચાલુ રહેશે."
+                )
+            else:
+                st.info(
+                    f"⚖️ **TRANSITION / PIVOT ZONE (25,280 પાસે | Daily RSI: {rsi_d:.1f})**\n"
+                    f"• **ઉપર 100 EMA & Pivot:** `{e100:.0f}` / R1 `{r1:.0f}` તૂટે તો R3 (`{r3:.0f}`) સુધી મોટી તેજી.\n"
+                    f"• **નીચે સપોર્ટ:** S1 `{s1:.0f}` તૂટે તો S2 `{s2:.0f}` ➔ S3 `{s3:.0f}` સુધી પૂરી મંદી."
+                )
+except Exception:
+    pass
 # 🌍 INDIA & WORLD NEWS + BIG MOVE (CE/PE) RADAR
 news_list, bull_pts, bear_pts = get_live_news_radar()
 with st.container(border=True):
