@@ -111,6 +111,94 @@ def get_angel_rsi_ema(exch, tok, tf_code):
         return None
     try:
         now = datetime.now(pytz.timezone("Asia/Kolkata"))
+        frm = (now - timedelta(days=10)).strftime("%Y-%m-%d %H:%M")
+        to = now.strftime("%Y-%m-%d %H:%M")
+        r = smart_api.getCandleData({
+            "exchange": exch, "symboltoken": tok,
+            "interval": tf_code, "fromdate": frm, "todate": to
+        })
+        if r and r.get("status") and r.get("data"):
+            df = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
+            for col in ["o", "h", "l", "c", "v"]:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+            
+            # પૂરી થયેલી છેલ્લી કેન્ડલ સુધીનો ડેટા (લાઈવ કેન્ડલમાં બોક્સ હલે નહીં તે માટે)
+            cdf = df.iloc[:-1].copy() if len(df) > 25 else df.copy()
+            
+            cdf["e9"] = cdf["c"].ewm(span=9, adjust=False).mean()
+            cdf["e20"] = cdf["c"].ewm(span=20, adjust=False).mean()
+            cdf["e100"] = cdf["c"].ewm(span=100, adjust=False).mean()
+            
+            # TradingView જેવો 100% સચોટ Wilder's RSI
+            delta = cdf["c"].diff()
+            gain = delta.clip(lower=0)
+            loss = -1 * delta.clip(upper=0)
+            avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+            avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+            cdf["rsi"] = 100 - (100 / (1 + (avg_gain / avg_loss)))
+            
+            last = cdf.iloc[-1]
+            recent = cdf.tail(30)
+            p = float(last["c"])
+            e9, e20, e100 = float(last["e9"]), float(last["e20"]), float(last["e100"])
+            rsi = float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+            
+            # FII/DII હેવી વોલ્યુમ અથવા મોટી વિક રિજેક્શન કેન્ડલ્સ
+            if recent["v"].sum() > 0:
+                inst = recent[recent["v"] > (recent["v"].mean() * 1.4)]
+            else:
+                rng = recent["h"] - recent["l"]
+                inst = recent[rng > (rng.mean() * 1.3)]
+
+            # RESISTANCE BOX (ઉપરનું બોક્સ)
+            if p >= e20 * 0.998 and rsi < 52:
+                # ખાસ શરત: કેન્ડલ EMA પાસે પહોંચે પણ RSI નબળો રહે -> EMA પોતે જ Resistance
+                res_low = min(e9, e20)
+                res_high = max(e20 * 1.001, float(recent["h"].tail(5).max()))
+            else:
+                sell_b = inst[(inst["c"] < inst["o"]) & (inst["h"] >= p)]
+                if not sell_b.empty:
+                    res_low = float(sell_b.iloc[-1]["c"])
+                    res_high = float(sell_b.iloc[-1]["h"])
+                else:
+                    idx_h = recent["h"].idxmax()
+                    res_low = float(max(recent.loc[idx_h, "o"], recent.loc[idx_h, "c"]))
+                    res_high = float(recent.loc[idx_h, "h"])
+
+            # SUPPORT BOX (નીચેનું બોક્સ)
+            if p > e20 and rsi >= 55:
+                sup_high = max(e9, e20)
+                sup_low = min(e20 * 0.999, float(recent["l"].tail(5).min()))
+            else:
+                buy_b = inst[(inst["c"] > inst["o"]) & (inst["l"] <= p)]
+                if not buy_b.empty:
+                    sup_low = float(buy_b.iloc[-1]["l"])
+                    sup_high = float(buy_b.iloc[-1]["o"])
+                else:
+                    idx_l = recent["l"].idxmin()
+                    sup_low = float(recent.loc[idx_l, "l"])
+                    sup_high = float(min(recent.loc[idx_l, "o"], recent.loc[idx_l, "c"]))
+                    if e100 < p and e100 > sup_low:
+                        sup_low, sup_high = e100 * 0.999, e100 * 1.001
+
+            # બોક્સની લઘુત્તમ જાડાઈ જાળવવી
+            if res_high - res_low < (p * 0.0005): res_high = res_low + (p * 0.0005)
+            if sup_high - sup_low < (p * 0.0005): sup_low = sup_high - (p * 0.0005)
+
+            return {
+                "c": float(df.iloc[-1]["c"]), "e9": e9, "e20": e20, "e100": e100,
+                "rsi": rsi,
+                "res_box": f"{res_low:.0f} - {res_high:.0f}",
+                "sup_box": f"{sup_low:.0f} - {sup_high:.0f}"
+            }
+    except Exception:
+        pass
+    return None
+def get_angel_rsi_ema(exch, tok, tf_code):
+    if not smart_api:
+        return None
+    try:
+        now = datetime.now(pytz.timezone("Asia/Kolkata"))
         frm = (now - timedelta(days=10)).strftime("%Y-%m-%d 09:15")
         to = now.strftime("%Y-%m-%d %H:%M")
         r = smart_api.getCandleData({
@@ -332,7 +420,36 @@ div[data-testid="stAlert"] {padding: 0.35rem 0.5rem !important; font-size: 0.78r
 div[data-testid="stExpander"] summary {padding: 0.25rem 0.5rem !important; font-size: 0.75rem !important;}
 </style>
 """, unsafe_allow_html=True)
-
+# === 🎯 15m & 30m RSI + EMA + S/R BOX (સૌથી ઉપર) ===
+st.subheader("🎯 Live Support & Resistance Box (EMA + RSI)")
+top_idx_list = [
+    ("NIFTY", "Nifty 50", "NSE", "Nifty 50", "99926000"),
+    ("SENSEX", "SENSEX", "BSE", "SENSEX", "99919000"),
+    ("BANKNIFTY", "Bank Nifty", "NSE", "Nifty Bank", "99926009"),
+    ("FINNIFTY", "Fin Nifty", "NSE", "Nifty Fin Service", "99926037"),
+    ("MIDCPNIFTY", "Midcap Nifty", "NSE", "NIFTY MID SELECT", "99926074")
+]
+r_cols = st.columns(3)
+for idx_r, (nm, disp, ex, sy, tk) in enumerate(top_idx_list):
+    d15_r = get_angel_rsi_ema(ex, tk, "FIFTEEN_MINUTE")
+    d30_r = get_angel_rsi_ema(ex, tk, "THIRTY_MINUTE")
+    if d15_r and d30_r:
+        p, e9, e20, e100, r15 = d15_r["c"], d15_r["e9"], d15_r["e20"], d15_r["e100"], d15_r["rsi"]
+        r30 = d30_r["rsi"]
+        with r_cols[idx_r % 3]:
+            with st.container(border=True):
+                st.markdown(f"**{disp}** (`{p:.1f}` | RSI: `{r15:.1f}`)")
+                st.error(f"🔴 **RES:** {d15_r['res_box']}")
+                st.success(f"🟢 **SUP:** {d15_r['sup_box']}")
+                if r15 > 60 and p > e9 and p > e20:
+                    st.caption(f"🚀 STRONG CE | 30m: {r30:.0f}")
+                elif r15 < 40 and p < e9 and p < e20:
+                    st.caption(f"🔻 STRONG PE | 30m: {r30:.0f}")
+                elif 40 <= r15 <= 60:
+                    st.caption(f"⚠️ SIDEWAYS | 30m: {r30:.0f}")
+                else:
+                    st.caption(f"⏳ WAIT | 30m: {r30:.0f}")
+st.divider()
 # 🌍 INDIA & WORLD NEWS + BIG MOVE (CE/PE) RADAR
 news_list, bull_pts, bear_pts = get_live_news_radar()
 with st.container(border=True):
@@ -347,30 +464,7 @@ with st.container(border=True):
         with st.expander("📰 તાજા માર્કેટ સમાચાર (India & Global Headlines)", expanded=False):
             for hl in news_list:
                 st.write("• " + hl)
-# === 🎯 15m & 30m RSI (60-50-40) + EMA (9, 20, 100) ડબલ કન્ફર્મેશન ===
-st.divider()
-st.subheader("🎯 15m & 30m RSI (60-50-40) + EMA (9-20-100) મેચિંગ રડાર")
 
-r_cols = st.columns(3)
-for idx_r, (nm, disp, ex, sy, tk, stp, oex) in enumerate([("NIFTY", "NIFTY", "NSE", "Nifty 50", "99926000", 50, "NFO"), ("SENSEX", "SENSEX", "BSE", "SENSEX", "99919000", 100, "BFO"), ("BANKNIFTY", "BANKNIFTY", "NSE", "Nifty Bank", "99926009", 100, "NFO"), ("FINNIFTY", "FINNIFTY", "NSE", "Nifty Fin Service", "99926037", 50, "NFO"), ("MIDCPNIFTY", "MIDCAP", "NSE", "NIFTY MID SELECT", "99926074", 25, "NFO")]):
-
-    d15_r = get_angel_rsi_ema(ex, tk, "FIFTEEN_MINUTE")
-    d30_r = get_angel_rsi_ema(ex, tk, "THIRTY_MINUTE")
-    if d15_r and d30_r:
-        p, e9, e20, e100, r15 = d15_r["c"], d15_r["e9"], d15_r["e20"], d15_r["e100"], d15_r["rsi"]
-        r30 = d30_r["rsi"]
-        with r_cols[idx_r % 3]:
-            with st.container(border=True):
-                st.markdown(f"**{disp}** (`{p:,.1f}`)")
-                if r15 > 60 and p > e9 and p > e20:
-                    st.success(f"🟢 **STRONG CE** | 15m RSI: `{r15:.1f}` (>60) & 9/20 EMA ઉપર")
-                elif r15 < 40 and p < e9 and p < e20:
-                    st.error(f"🔴 **STRONG PE** | 15m RSI: `{r15:.1f}` (<40) & 9/20 EMA નીચે")
-                elif 40 <= r15 <= 60:
-                    st.warning(f"🟡 **SIDEWAYS (No Trade)** | 15m RSI: `{r15:.1f}` (40-60 વચ્ચે)")
-                else:
-                    st.info(f"⚪ **WAIT (EMA મેચ નથી)** | 15m RSI: `{r15:.1f}`")
-                st.caption(f"30m RSI: **{r30:.1f}** | 9EMA:`{e9:,.0f}` | 20EMA:`{e20:,.0f}` | 100EMA:`{e100:,.0f}`")
 auto_watchlist = []
 watchlist_placeholder = st.empty()
 
