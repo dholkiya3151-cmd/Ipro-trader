@@ -107,94 +107,124 @@ def get_tf_data(exch, tok, tf_code="FIVE_MINUTE"):
     return None
     # RSI + EMA Helper Function
 def get_angel_rsi_ema(exch, tok, tf_code):
-    if not smart_api:
+    df = None
+    # ૧. પહેલા Angel One લાઈવ API થી ડેટા લેવાનો પ્રયાસ
+    if smart_api:
+        try:
+            now = datetime.now(pytz.timezone("Asia/Kolkata"))
+            frm = (now - timedelta(days=10)).strftime("%Y-%m-%d %H:%M")
+            to = now.strftime("%Y-%m-%d %H:%M")
+            r = smart_api.getCandleData({
+                "exchange": exch, "symboltoken": tok,
+                "interval": tf_code, "fromdate": frm, "todate": to
+            })
+            if r and r.get("status") and r.get("data"):
+                df = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
+        except Exception:
+            df = None
+
+    # ૨. જો Angel One સર્વર ટાઈમઆઉટ થાય અથવા રજા હોય, તો Yahoo Finance બેકઅપ ડેટા લેવો
+    if df is None or df.empty:
+        yf_map = {
+            "99926000": "^NSEI",
+            "99919000": "^BSESN",
+            "99926009": "^NSEBANK",
+            "99926037": "NIFTY_FIN_SERVICE.NS",
+            "99926074": "^NSEMDCP50"
+        }
+        yf_sym = yf_map.get(str(tok))
+        yf_int = "15m" if tf_code == "FIFTEEN_MINUTE" else "30m"
+        if yf_sym:
+            try:
+                ydf = yf.download(yf_sym, period="10d", interval=yf_int, progress=False)
+                if ydf is not None and not ydf.empty:
+                    if isinstance(ydf.columns, pd.MultiIndex):
+                        ydf.columns = ydf.columns.get_level_values(0)
+                    df = pd.DataFrame({
+                        "ts": ydf.index,
+                        "o": ydf["Open"].values,
+                        "h": ydf["High"].values,
+                        "l": ydf["Low"].values,
+                        "c": ydf["Close"].values,
+                        "v": ydf["Volume"].values
+                    })
+            except Exception:
+                pass
+
+    if df is None or df.empty:
         return None
+
     try:
-        now = datetime.now(pytz.timezone("Asia/Kolkata"))
-        frm = (now - timedelta(days=10)).strftime("%Y-%m-%d %H:%M")
-        to = now.strftime("%Y-%m-%d %H:%M")
-        r = smart_api.getCandleData({
-            "exchange": exch, "symboltoken": tok,
-            "interval": tf_code, "fromdate": frm, "todate": to
-        })
-        if r and r.get("status") and r.get("data"):
-            df = pd.DataFrame(r["data"], columns=["ts", "o", "h", "l", "c", "v"])
-            for col in ["o", "h", "l", "c", "v"]:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-            
-            # પૂરી થયેલી છેલ્લી કેન્ડલ સુધીનો ડેટા (લાઈવ કેન્ડલમાં બોક્સ હલે નહીં તે માટે)
-            cdf = df.iloc[:-1].copy() if len(df) > 25 else df.copy()
-            
-            cdf["e9"] = cdf["c"].ewm(span=9, adjust=False).mean()
-            cdf["e20"] = cdf["c"].ewm(span=20, adjust=False).mean()
-            cdf["e100"] = cdf["c"].ewm(span=100, adjust=False).mean()
-            
-            # TradingView જેવો 100% સચોટ Wilder's RSI
-            delta = cdf["c"].diff()
-            gain = delta.clip(lower=0)
-            loss = -1 * delta.clip(upper=0)
-            avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
-            avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
-            cdf["rsi"] = 100 - (100 / (1 + (avg_gain / avg_loss)))
-            
-            last = cdf.iloc[-1]
-            recent = cdf.tail(30)
-            p = float(last["c"])
-            e9, e20, e100 = float(last["e9"]), float(last["e20"]), float(last["e100"])
-            rsi = float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
-            
-            # FII/DII હેવી વોલ્યુમ અથવા મોટી વિક રિજેક્શન કેન્ડલ્સ
-            if recent["v"].sum() > 0:
-                inst = recent[recent["v"] > (recent["v"].mean() * 1.4)]
+        for col in ["o", "h", "l", "c", "v"]:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+        df = df.dropna(subset=["c"])
+        
+        cdf = df.iloc[:-1].copy() if len(df) > 25 else df.copy()
+        cdf["e9"] = cdf["c"].ewm(span=9, adjust=False).mean()
+        cdf["e20"] = cdf["c"].ewm(span=20, adjust=False).mean()
+        cdf["e100"] = cdf["c"].ewm(span=100, adjust=False).mean()
+        
+        delta = cdf["c"].diff()
+        gain = delta.clip(lower=0)
+        loss = -1 * delta.clip(upper=0)
+        avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        cdf["rsi"] = 100 - (100 / (1 + (avg_gain / avg_loss)))
+        
+        last = cdf.iloc[-1]
+        recent = cdf.tail(30)
+        p = float(last["c"])
+        e9, e20, e100 = float(last["e9"]), float(last["e20"]), float(last["e100"])
+        rsi = float(last["rsi"]) if pd.notna(last["rsi"]) else 50.0
+        
+        if recent["v"].sum() > 0:
+            inst = recent[recent["v"] > (recent["v"].mean() * 1.4)]
+        else:
+            rng = recent["h"] - recent["l"]
+            inst = recent[rng > (rng.mean() * 1.3)]
+
+        # RESISTANCE BOX
+        if p >= e20 * 0.998 and rsi < 52:
+            res_low = min(e9, e20)
+            res_high = max(e20 * 1.001, float(recent["h"].tail(5).max()))
+        else:
+            sell_b = inst[(inst["c"] < inst["o"]) & (inst["h"] >= p)]
+            if not sell_b.empty:
+                res_low = float(sell_b.iloc[-1]["c"])
+                res_high = float(sell_b.iloc[-1]["h"])
             else:
-                rng = recent["h"] - recent["l"]
-                inst = recent[rng > (rng.mean() * 1.3)]
+                idx_h = recent["h"].idxmax()
+                res_low = float(max(recent.loc[idx_h, "o"], recent.loc[idx_h, "c"]))
+                res_high = float(recent.loc[idx_h, "h"])
 
-            # RESISTANCE BOX (ઉપરનું બોક્સ)
-            if p >= e20 * 0.998 and rsi < 52:
-                # ખાસ શરત: કેન્ડલ EMA પાસે પહોંચે પણ RSI નબળો રહે -> EMA પોતે જ Resistance
-                res_low = min(e9, e20)
-                res_high = max(e20 * 1.001, float(recent["h"].tail(5).max()))
+        # SUPPORT BOX
+        if p > e20 and rsi >= 55:
+            sup_high = max(e9, e20)
+            sup_low = min(e20 * 0.999, float(recent["l"].tail(5).min()))
+        else:
+            buy_b = inst[(inst["c"] > inst["o"]) & (inst["l"] <= p)]
+            if not buy_b.empty:
+                sup_low = float(buy_b.iloc[-1]["l"])
+                sup_high = float(buy_b.iloc[-1]["o"])
             else:
-                sell_b = inst[(inst["c"] < inst["o"]) & (inst["h"] >= p)]
-                if not sell_b.empty:
-                    res_low = float(sell_b.iloc[-1]["c"])
-                    res_high = float(sell_b.iloc[-1]["h"])
-                else:
-                    idx_h = recent["h"].idxmax()
-                    res_low = float(max(recent.loc[idx_h, "o"], recent.loc[idx_h, "c"]))
-                    res_high = float(recent.loc[idx_h, "h"])
+                idx_l = recent["l"].idxmin()
+                sup_low = float(recent.loc[idx_l, "l"])
+                sup_high = float(min(recent.loc[idx_l, "o"], recent.loc[idx_l, "c"]))
+                if e100 < p and e100 > sup_low:
+                    sup_low, sup_high = e100 * 0.999, e100 * 1.001
 
-            # SUPPORT BOX (નીચેનું બોક્સ)
-            if p > e20 and rsi >= 55:
-                sup_high = max(e9, e20)
-                sup_low = min(e20 * 0.999, float(recent["l"].tail(5).min()))
-            else:
-                buy_b = inst[(inst["c"] > inst["o"]) & (inst["l"] <= p)]
-                if not buy_b.empty:
-                    sup_low = float(buy_b.iloc[-1]["l"])
-                    sup_high = float(buy_b.iloc[-1]["o"])
-                else:
-                    idx_l = recent["l"].idxmin()
-                    sup_low = float(recent.loc[idx_l, "l"])
-                    sup_high = float(min(recent.loc[idx_l, "o"], recent.loc[idx_l, "c"]))
-                    if e100 < p and e100 > sup_low:
-                        sup_low, sup_high = e100 * 0.999, e100 * 1.001
+        if res_high - res_low < (p * 0.0005): res_high = res_low + (p * 0.0005)
+        if sup_high - sup_low < (p * 0.0005): sup_low = sup_high - (p * 0.0005)
 
-            # બોક્સની લઘુત્તમ જાડાઈ જાળવવી
-            if res_high - res_low < (p * 0.0005): res_high = res_low + (p * 0.0005)
-            if sup_high - sup_low < (p * 0.0005): sup_low = sup_high - (p * 0.0005)
-
-            return {
-                "c": float(df.iloc[-1]["c"]), "e9": e9, "e20": e20, "e100": e100,
-                "rsi": rsi,
-                "res_box": f"{res_low:.0f} - {res_high:.0f}",
-                "sup_box": f"{sup_low:.0f} - {sup_high:.0f}"
-            }
+        return {
+            "c": float(df.iloc[-1]["c"]), "e9": e9, "e20": e20, "e100": e100,
+            "rsi": rsi,
+            "res_box": f"{res_low:.0f} - {res_high:.0f}",
+            "sup_box": f"{sup_low:.0f} - {sup_high:.0f}"
+        }
     except Exception:
         pass
     return None
-def get_angel_rsi_ema(exch, tok, tf_code):
     if not smart_api:
         return None
     try:
